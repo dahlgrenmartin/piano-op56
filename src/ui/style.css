@@ -1,0 +1,48 @@
+@font-face { font-family: Italiana; src: url(/assets/fonts/italiana.woff2) format('woff2'); font-display: block }
+@font-face { font-family: Jost; src: url(/assets/fonts/jost.woff2) format('woff2'); font-weight: 300 600; font-display: swap }
+@font-face { font-family: Jost; src: url(/assets/fonts/jost-italic.woff2) format('woff2'); font-weight: 300 600; font-style: italic; font-display: swap }
+:root { --lacquer: #000; --ivory: #ece7da; --brass: #cfa75e; --felt: #a5202f; --steel: #98a0a6; --strip: 52px; --pad: clamp(16px, 2.6vw, 40px) }
+* { box-sizing: border-box; margin: 0 }
+html, body { height: 100%; background: var(--lacquer); overflow: hidden; color: var(--ivory); font: 400 16px/1.45 Jost, 'Century Gothic', sans-serif; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab } #gl:active { cursor: grabbing } #gl.key { cursor: pointer }
+#ui { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 0 14px rgb(0 0 0 / .55), 0 0 2px rgb(0 0 0 / .5) } #ui button, #ui input, #ui .hit { pointer-events: auto }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-shadow: inherit } :focus-visible { outline: 1px solid var(--brass); outline-offset: 5px }
+.bar { position: absolute; left: 0; right: 0; height: 0; background: #000 } .bar.t { top: 0 } .bar.b { bottom: 0 }
+.fade { transition: opacity .7s, visibility .7s } .off { opacity: 0 !important; visibility: hidden; pointer-events: none !important } .off * { pointer-events: none !important }
+
+/* intro */
+.intro { position: absolute; inset: 0; display: grid; place-content: center start; justify-items: start; background: #000; transition: opacity 1.1s, visibility 1.1s, background-color 2.4s; padding: 0 var(--pad) 3vh clamp(20px, 6.4vw, 124px) }
+.intro::before { content: ''; position: absolute; inset: 0; background: linear-gradient(96deg, #000 6%, rgb(0 0 0 / .9) 30%, rgb(0 0 0 / .62) 47%, transparent 72%) } .intro > * { position: relative }
+.intro h1 { margin-left: -.045em; font: 400 clamp(68px, 13.5vw, 226px)/.92 Italiana, serif; letter-spacing: -.012em; background: linear-gradient(176deg, #f3dfae 8%, #c99d52 46%, #7d5a26 62%, #d9b36c 88%); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; padding: .05em .04em }
+.intro p { font-size: clamp(17px, 1.5vw, 22px); font-weight: 300; max-width: 34em; margin-top: 1.1em; color: #d8d3c6; text-wrap: balance }
+.intro .go { display: flex; gap: clamp(20px, 3vw, 44px); margin-top: 3.2em; min-height: 2em; align-items: baseline; flex-wrap: wrap; justify-content: flex-start }
+.intro .go button { font-size: 20px; padding: 6px 2px 9px; border-bottom: 2px solid transparent } .intro .go .main { border-color: var(--felt) } .intro .go button:hover { border-color: var(--brass) }
+.intro small { display: block; margin-top: 2.2em; font-size: 15px; color: var(--steel); min-height: 1.5em }
+
+.intro.live { background-color: transparent }
+
+/* film */
+.cap { position: absolute; left: 0; right: 0; bottom: calc(12.2vh + 22px); text-align: center; font: 400 clamp(23px, 2.5vw, 39px)/1.2 Italiana, serif; letter-spacing: .012em; opacity: 0 }
+.title { position: absolute; inset: 0; display: grid; place-content: center start; justify-items: start; padding: 0 var(--pad) 2vh clamp(20px, 6.4vw, 124px); opacity: 0 } .title::before { content: ''; position: absolute; inset: 0; background: linear-gradient(96deg, rgb(0 0 0 / .9) 8%, rgb(0 0 0 / .74) 32%, transparent 62%) } .title > * { position: relative } .title b { margin-left: -.045em; font: 400 clamp(68px, 13.5vw, 226px)/.92 Italiana, serif; letter-spacing: -.012em; padding: .05em .04em } .title span { font-size: clamp(17px, 1.5vw, 22px); font-weight: 300; margin-top: 1.1em }
+.skip { position: absolute; right: var(--pad); top: 24px; font-size: 16px; color: #d8d3c6; padding: 4px 0 } .skip:hover { color: #fff }
+
+/* chrome */
+.scrim { position: absolute; inset: 0; background: linear-gradient(0deg, rgb(0 0 0 / .86) 0, rgb(0 0 0 / .62) 84px, rgb(0 0 0 / .28) 140px, transparent 210px), radial-gradient(ellipse 560px 230px at 100% 0, rgb(0 0 0 / .62), transparent), radial-gradient(ellipse 330px 150px at 0 0, rgb(0 0 0 / .5), transparent) }
+.scrim::after { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity .8s; background: radial-gradient(ellipse 720px 620px at -4% 22%, rgb(0 0 0 / .84) 18%, rgb(0 0 0 / .5) 58%, transparent) }
+#ui:has(.card:not(.off), .note:not(.off), .pieces:not(.off)) .scrim::after { opacity: 1 }
+.mark { position: absolute; left: var(--pad); top: 20px; font: 400 30px/1 Italiana, serif } .tools { position: absolute; right: var(--pad); top: 22px; display: grid; justify-items: end; gap: 9px; font-size: 16px }
+.set { display: flex; gap: 16px } .set button { color: #cbc6ba; padding: 1px 0; border-bottom: 1.5px solid transparent } .set button:hover { color: #fff } .set button[aria-pressed=true] { color: #fff; border-color: var(--felt) }
+.dock { position: absolute; left: var(--pad); right: var(--pad); bottom: 14px; display: grid; gap: 10px } .modes { display: flex; gap: clamp(14px, 2.4vw, 36px); align-items: baseline } .modes button { font-size: clamp(17px, 1.35vw, 20px); color: #cbc6ba; padding: 3px 0 } .modes button:hover { color: #fff } .modes button[aria-current=true] { color: #fff; box-shadow: 0 2px 0 var(--felt) } .hint { margin-left: auto; color: #b9b4a8; font-size: 15px; text-align: right }
+.strip { position: relative; height: var(--strip) } .strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; pointer-events: auto; cursor: pointer } .strip input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: ew-resize; touch-action: none } .strip:has(input:focus-visible) { outline: 1px solid var(--brass); outline-offset: 5px }
+
+/* parts */
+svg.lead { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible } svg.lead path { fill: none; stroke: #ece7da; stroke-width: 1; opacity: .62 } svg.lead circle { fill: #ece7da }
+.lab { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 15.5px; line-height: 20px; will-change: transform; padding: 0 2px } .lab:hover { color: var(--brass) }
+.card { position: absolute; left: var(--pad); top: 84px; width: min(330px, calc(100vw - 2 * var(--pad))) } .card h2 { font: 400 clamp(30px, 2.7vw, 42px)/1.05 Italiana, serif; text-wrap: balance } .card .n { color: var(--brass); margin: 7px 0 11px; font-size: 16px } .card p { font-size: 17px; color: #e4dfd2 } .card button { margin-top: 12px; color: #cbc6ba; border-bottom: 1px solid #ffffff44 } .card button:hover { color: #fff }
+.note { position: absolute; left: var(--pad); top: 84px; width: min(360px, calc(100vw - 2 * var(--pad))) } .note h2 { font: 400 clamp(60px, 6.6vw, 104px)/.9 Italiana, serif } .note .n { color: var(--brass); margin: 10px 0 16px } .note p { min-height: 5.8em; font-size: 18px } .note .set { margin-top: 14px; flex-wrap: wrap } .note label { display: block; margin-top: 20px; color: #cbc6ba } .note input[type=range] { appearance: none; width: 100%; height: 26px; background: none; cursor: ew-resize; display: block } .note input::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(90deg, var(--felt) var(--v, 0%), #ffffff50 var(--v, 0%)) } .note input::-moz-range-track { height: 2px; background: #ffffff50 } .note input::-webkit-slider-thumb { appearance: none; width: 11px; height: 26px; margin-top: -12px; background: var(--ivory); border-radius: 1px 1px 3px 3px } .note input::-moz-range-thumb { width: 11px; height: 26px; background: var(--ivory); border: 0; border-radius: 1px 1px 3px 3px }
+.pieces { position: absolute; left: var(--pad); top: 84px; display: grid; gap: 4px; justify-items: start } .pieces button { font: 400 clamp(25px, 2.3vw, 35px)/1.25 Italiana, serif; color: #d8d3c6; text-align: left } .pieces button i { font: 400 16px Jost; color: var(--steel); margin-left: .6em; font-style: normal } .pieces button:hover { color: #fff } .pieces button[aria-pressed=true] { color: var(--brass) } .pieces p { margin-top: 14px; color: #cbc6ba; font-size: 16px; max-width: 21em }
+.pieces .cr { font-size: 14px; color: var(--steel); margin-top: 10px }
+.fail { position: absolute; inset: 0; display: grid; place-content: center; padding: 10vw; text-align: center; background: #000; font-size: 20px }
+@media (max-width: 760px) { .title { place-content: end start; padding-bottom: 20vh } .title::before { background: linear-gradient(0deg, #000 16%, rgb(0 0 0 / .8) 32%, transparent 58%) } .title b { font-size: 21vw } .scrim::after { background: linear-gradient(180deg, rgb(0 0 0 / .8) 34%, transparent 62%) } .intro { place-content: end start; padding-bottom: 9vh } .intro::before { background: linear-gradient(0deg, #000 24%, rgb(0 0 0 / .78) 46%, transparent 78%) } .intro h1 { font-size: 21vw } :root { --strip: 44px } .hint { display: none } .modes { justify-content: space-between; gap: 8px } .modes button { font-size: 16px } .mark { font-size: 25px } .tools { font-size: 15px; gap: 6px } .set { gap: 11px } .card, .note, .pieces { top: 128px } .card p, .note p { font-size: 16px } .note h2 { font-size: 50px } .note { width: auto; right: var(--pad) } .note p { min-height: 4.4em } .note label { margin-top: 12px } }
+@media (max-height: 620px) { .card, .note, .pieces { top: 66px } .note p { min-height: 0; font-size: 15px } .note h2 { font-size: 46px } }
+@media (prefers-reduced-motion: reduce) { .fade, .intro { transition-duration: .01s } }
