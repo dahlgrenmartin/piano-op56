@@ -1,55 +1,59 @@
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
-import { loadPack } from './core/pack';
-import { loadOcclusion, loadTextures } from './core/assets';
+import { fetchBytes, loadPack, NetError } from './core/pack';
+import { loadStudio, loadTextures, occlusion } from './core/assets';
 import { type Finish, Finisher } from './core/finish';
-import { installChunks, makeMaterials, UD } from './core/materials';
+import { dressMaterials, installChunks, makeMaterials, UD } from './core/materials';
 import { Pipeline, type Quality } from './core/pipeline';
 import { U } from './core/glsl';
 import { EVE, GOLD, Lights, mixMood, type Mood, MOODS, SUN } from './core/moods';
 import { Probes } from './core/probe';
-import { Hall, HU, type HallHead } from './hall/Hall';
+import { Hall, hallMaterials, HU, type HallHead } from './hall/Hall';
 import { Dust } from './hall/Dust';
 import { Piano, type PianoHead, type Part } from './piano/Piano';
+import { stringMaterials } from './piano/Strings';
 import { Sound } from './audio/Audio';
 import { filmScore, PIECES, pieceScore, Player } from './audio/score';
 import { Director } from './film/Director';
 import { Rig, type Preset } from './ui/Rig';
+import { Loading } from './ui/Loading';
 import { type Mode, UI } from './ui/UI';
 import { aboutOf, CALLOUTS, nameOf, NOTE_CALLOUTS } from './ui/parts';
 
 const base = `${import.meta.env.BASE_URL}assets/`, q = new URLSearchParams(location.search), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const BYTES = 62.6e6, wait = (ms: number) => new Promise(r => setTimeout(r, ms)), ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+declare const __BYTES__: number;
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms)), ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const VIEW: Record<'look' | 'apart' | 'note' | 'play', Preset> = { look: { p: [3.44, 1.78, 4.42], q: [0, .80, 0], fov: 33 }, apart: { p: [5.5, 2.95, 4.9], q: [-.05, 2.36, .25], fov: 43 }, note: { p: [1.44, 1.01, 1.17], q: [-.02, .845, .965], fov: 24 }, play: { p: [.62, 1.72, 2.62], q: [.02, .80, .82], fov: 36 } };
 
 class App {
-  mode: Mode = 'intro'; ui: UI; r!: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, .02, 60); pipe!: Pipeline; piano: Piano | null = null; hall!: Hall; lights!: Lights; probes!: Probes; rig!: Rig; dust!: Dust; sound: Sound; player!: Player; film!: Director; paused = false; frames = 0; ms = 16; exT = 0; isoT = 0; lidT = 1; speed = 1; manual: number | null = null;
+  mode: Mode = 'intro'; ui: UI; loading: Loading; r!: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, .02, 60); pipe!: Pipeline; piano: Piano | null = null; hall!: Hall; lights!: Lights; probes!: Probes; rig!: Rig; dust!: Dust; sound: Sound; player!: Player; film!: Director; paused = false; frames = 0; ms = 16; exT = 0; isoT = 0; lidT = 1; speed = 1; manual: number | null = null;
   mood: { from: Mood; to: Mood; t: number; id: string } = { from: MOODS.day, to: MOODS.day, t: 1, id: 'day' }; finish = new Finisher(); private filmS = filmScore(); private raf = 0; private last = 0; private labT = 0; private pick: { part: Part; k: number } | null = null; private slowQ = 0; private keyDown = new Map<string, number>(); private ptrKey = -1; private piece: string | null = null; private lastKey = 0; private dragHint = 0;
   constructor() {
-    this.sound = new Sound(); this.ui = new UI(() => this.piano, { mode: m => this.go(m), explode: v => { this.exT = v; }, seek: () => undefined, key: (n, d, v) => this.stripKey(n, d, v), mood: m => this.setMood(m), finish: f => this.setFinish(f as Finish), lid: () => { this.lidT = this.lidT > .5 ? 0 : 1; this.syncTools(); }, sound: () => { void this.sound.unlock(); this.sound.setMuted(!this.sound.muted); this.syncTools(); }, speed: s => this.setSpeed(s), depth: v => { this.manual = v; if (v === null && this.piano) this.piano.release(this.piano.isoNote); }, strike: () => undefined, piece: id => this.playPiece(id), skip: () => this.go('look'), clearPick: () => this.unpick() });
+    this.loading = new Loading(document.querySelector('.intro')!, __BYTES__); this.sound = new Sound(); this.ui = new UI(() => this.piano, { mode: m => this.go(m), explode: v => { this.exT = v; }, seek: () => undefined, key: (n, d, v) => this.stripKey(n, d, v), mood: m => this.setMood(m), finish: f => this.setFinish(f as Finish), lid: () => { this.lidT = this.lidT > .5 ? 0 : 1; this.syncTools(); }, sound: () => { void this.sound.unlock(); this.sound.setMuted(!this.sound.muted); this.syncTools(); }, speed: s => this.setSpeed(s), depth: v => { this.manual = v; if (v === null && this.piano) this.piano.release(this.piano.isoNote); }, strike: () => undefined, piece: id => this.playPiece(id), skip: () => this.go('look'), clearPick: () => this.unpick() });
     this.ui.setPieces([...PIECES, { id: 'film', title: 'Prelude for Opus 56', by: 'from the film' }]);
   }
 
   async boot() {
     const canvas = document.getElementById('gl') as HTMLCanvasElement; const r = (this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }));
     r.debug.onShaderError = (gl, prog, vs, fs) => { const l = gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || gl.getProgramInfoLog(prog), src = (gl.getShaderSource(gl.getShaderInfoLog(fs) ? fs : vs) ?? '').split('\n'), ln = /ERROR: \d+:(\d+)/.exec(l ?? ''); console.error('Shader failed to compile', l, ln ? src.slice(Math.max(0, +ln[1] - 3), +ln[1] + 2).join('\n') : ''); };
-    installChunks(); RectAreaLightUniformsLib.init(); let got = 0; const on = (n: number) => { got += n; this.ui.load = Math.min(.9, got / BYTES * .9); }, loader = this.ui.el.intro.querySelector('small')!; const paint = setInterval(() => this.drawLoader(), 40);
-    const audio = this.sound.load(base, on).catch(e => { console.warn('Samples unavailable, continuing without sound', e); });
-    const small = Math.min(innerWidth, innerHeight) < 600 || q.get('q') === 'low', [pp, hp, tex] = await Promise.all([loadPack<PianoHead>(`${base}piano.pack`, on), loadPack<HallHead>(`${base}hall.pack`, on), loadTextures(base, small, on)]), occ = await loadOcclusion(`${base}occ.bin`, pp.head.layout.occ.n, on);
-    U.uOcc.value = occ; U.uOccLo.value.set(...pp.head.layout.occ.lo); U.uOccHi.value.set(...pp.head.layout.occ.hi); loader.textContent = 'Setting the action'; await wait(20);
-    const { scene, cam } = this, pipe = (this.pipe = new Pipeline(r, scene, cam)), probes = (this.probes = new Probes(r, scene, small ? 256 : 512)); probes.studio(tex.studio, 64); const mats = makeMaterials(tex, probes.env.studio), piano = new Piano(pp, mats); await wait(0); this.hall = new Hall(hp, tex, pipe.mirrorTex, pipe.mirrorMat); this.lights = new Lights(scene, hp.head.lights); this.lights.probes = probes; scene.add(piano.root, this.hall.root); this.dust = new Dust(pipe);
-    this.lights.apply(MOODS.day, pipe); const wantQ = q.get('q') as Quality | null; pipe.resize(innerWidth, innerHeight); if (wantQ) pipe.setQuality(wantQ); else if (Math.min(innerWidth, innerHeight) < 600) pipe.setQuality('medium');
-    loader.textContent = 'Lighting the hall'; await wait(30); await pipe.warm(); pipe.bakeSun(SUN, small ? 2048 : 4096); await wait(0); for (const [m, e] of [['evening', 'evening'], ['day', 'golden']] as const) { this.lights.apply(MOODS[m], pipe); this.hall.sync(); pipe.keyShadow(); probes.hall(e); await wait(0); } await this.rehearse(pipe); this.lights.apply(MOODS.day, pipe); this.probeCase(3); await audio; this.ui.load = .96; this.piano = piano; this.player = new Player(piano, this.sound); this.rig = new Rig(cam, canvas); this.film = new Director({ piano, hall: this.hall, lights: this.lights, pipe, cam, dust: this.dust });
-    this.rig.go(VIEW.look, 0); this.bind(canvas); clearInterval(paint); this.last = performance.now(); this.raf = requestAnimationFrame(this.loop); while (this.frames < 3) await wait(16); this.ui.load = 1; this.drawLoader(); this.ui.ready(() => { void this.sound.unlock(); this.go('film'); }, () => { void this.sound.unlock(); this.go('look'); });
-    const auto = q.get('mode') as Mode | null; if (auto) this.go(auto);
+    installChunks(); RectAreaLightUniformsLib.init(); const { scene, cam, loading } = this, on = loading.bytes, small = Math.min(innerWidth, innerHeight) < 600 || q.get('q') === 'low';
+    // everything is fetched at once. The light of the studio comes first: with it the materials can be prepared while the rest is on its way
+    const studio = loadStudio(base, on), files = Promise.all([loadPack<PianoHead>(`${base}piano.pack`, on), loadPack<HallHead>(`${base}hall.pack`, on), loadTextures(base, small, studio, on), fetchBytes(`${base}occ.bin`, on), this.sound.load(base, on).catch(e => { if (e instanceof NetError) throw e; console.warn('Samples unavailable, continuing without sound', e); })]).then(f => { loading.arrived(); return f; });
+    const pipe = (this.pipe = new Pipeline(r, scene, cam)), probes = (this.probes = new Probes(r, scene, small ? 256 : 512)), wantQ = q.get('q') as Quality | null; pipe.resize(innerWidth, innerHeight); if (wantQ) pipe.setQuality(wantQ); else if (Math.min(innerWidth, innerHeight) < 600) pipe.setQuality('medium');
+    const prepared = studio.then(async light => { probes.studio(light, 64); const mats = makeMaterials(probes.env.studio), stone = hallMaterials(pipe.mirrorTex, pipe.mirrorMat); stringMaterials(mats); await pipe.firstDraws([...mats.values(), stone.stone, stone.both, stone.floor], (k, n) => loading.step('mats', k, n, `${k} of ${n}`)); return { mats, stone }; });
+    const [[pp, hp, tex, occ], { mats, stone }] = await Promise.all([files, prepared]); let k = 0; const lit = async () => { loading.step('light', ++k, 9); await pipe.settled(); await wait(30); };
+    const o = pp.head.layout.occ; U.uOcc.value = occlusion(occ, o.n); U.uOccLo.value.set(...o.lo); U.uOccHi.value.set(...o.hi); dressMaterials(tex); const piano = new Piano(pp, mats); await lit(); this.hall = new Hall(hp, tex, stone); this.lights = new Lights(scene, hp.head.lights); this.lights.probes = probes; scene.add(piano.root, this.hall.root); this.dust = new Dust(pipe); this.lights.apply(MOODS.day, pipe); await lit();
+    for (const t of Object.values(tex) as THREE.Texture[]) { r.initTexture(t); await pipe.settled(); } await lit(); await pipe.warm(); await lit(); pipe.bakeSun(SUN, small ? 2048 : 4096); await lit(); for (const [m, e] of [['evening', 'evening'], ['day', 'golden']] as const) { this.lights.apply(MOODS[m], pipe); this.hall.sync(); pipe.keyShadow(); probes.hall(e); await lit(); } await this.rehearse(pipe); this.lights.apply(MOODS.day, pipe); this.probeCase(3); await lit(); this.piano = piano; this.player = new Player(piano, this.sound); this.rig = new Rig(cam, canvas); this.film = new Director({ piano, hall: this.hall, lights: this.lights, pipe, cam, dust: this.dust });
+    const auto = q.get('mode') as Mode | null; this.rig.go(VIEW.look, 0); this.bind(canvas); this.last = performance.now(); this.raf = requestAnimationFrame(this.loop); while (this.frames < 3) await wait(16); loading.end(); if (!auto) await wait(reduced ? 200 : 1100);      // the line reaches the far side, and the finished hall is seen for a moment
+    this.ui.load = 1; this.ui.ready(() => { void this.sound.unlock(); this.go('film'); }, () => { void this.sound.unlock(); this.go('look'); });
+    if (auto) this.go(auto);
   }
   /** before the curtain rises everything is drawn once in every light, seen or not: drivers do their last work on first use, and that would show as a hitch in the film */
   private async rehearse(pipe: Pipeline) {
     const all: THREE.Object3D[] = [], fade = pipe.look.fade; this.scene.traverse(o => { if ((o as THREE.Mesh).isMesh && o.frustumCulled) { o.frustumCulled = false; all.push(o); } });
-    for (const m of ['evening', 'day', 'void'] as const) { this.lights.apply(MOODS[m], pipe); this.hall.sync(); pipe.look.fade = 0; pipe.render(1 / 60); await wait(0); }
+    for (const m of ['evening', 'day', 'void'] as const) { this.lights.apply(MOODS[m], pipe); this.hall.sync(); pipe.look.fade = 0; pipe.render(1 / 60); await pipe.settled(); await wait(30); }
     all.forEach(o => (o.frustumCulled = true)); pipe.look.fade = fade; pipe.reset = true;
   }
-  private drawLoader() { const h1 = this.ui.el.intro.querySelector('h1')!; const k = this.ui.load; h1.style.webkitMaskImage = h1.style.maskImage = k >= 1 ? 'none' : `linear-gradient(90deg,#000 ${k * 100}%,rgb(0 0 0/.16) ${k * 100 + 5}%)`; }
 
   // ---- modes -------------------------------------------------------------------------------------------------------------
   go(m: Mode) {
@@ -151,5 +155,6 @@ class App {
   /** drop a tier if this machine cannot hold a comfortable frame rate */
   private adapt(raw: number) { if (q.get('q') || document.hidden || this.frames < 200) return; if (raw > 1 / 38) this.slowQ += raw; else this.slowQ = Math.max(0, this.slowQ - raw * .7); if (this.slowQ > 4) { this.slowQ = -6; const o: Quality[] = ['ultra', 'high', 'medium', 'low'], i = o.indexOf(this.pipe.quality); if (i < 3) this.pipe.setQuality(o[i + 1]); } }
 }
-if (!document.createElement('canvas').getContext('webgl2')) new App().ui.fail('This piece needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration switched on.');
-else { const app = new App(); if (import.meta.env.DEV) Object.assign(window, { app, THREE, U, UD, HU, MOODS }); app.boot().catch(e => { console.error(e); app.ui.fail('The piano could not be loaded. Check the connection and reload the page.'); }); }
+const app = new App(); if (import.meta.env.DEV) Object.assign(window, { app, THREE, U, UD, HU, MOODS });
+if (!document.createElement('canvas').getContext('webgl2')) app.loading.fail('This piece needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration switched on.', false);
+else app.boot().catch(e => { console.error(e); if (e instanceof NetError) app.loading.fail('The download stopped because the network did not answer. What has arrived is kept.', true); else app.loading.fail('The piano could not be started. Closing other tabs that use a lot of graphics can help.', true); });

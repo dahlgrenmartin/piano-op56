@@ -83,6 +83,14 @@ The one decorative idea is the 88-key strip along the bottom edge. It is the tak
 
 Below 760 px the presets widen the lens before stepping back, and labels thin out. Reduced-motion settings stop the title-screen movement and shorten camera moves.
 
+### Start page
+
+The start page stands whole in `index.html`, so it shows before any script has arrived. A golden line crosses it with the progress: it turns a wireframe of the hall into the finished picture and lights the 88 keys below. Three steps say in plain words what is happening, with real numbers. The two pictures in `public/assets/load` are stills of the scene itself.
+
+- **Nothing waits its turn without need.** Everything is fetched at once. The studio light comes first, because the materials can be prepared with it while the rest is on its way.
+- **No long standstill.** Browsers on Windows finish a program only when it is first drawn, about half a second each. Related materials therefore share a program and bring their numbers as uniforms, and each program makes its first, invisible drawing by itself (`Pipeline.firstDraws`).
+- **A broken connection is not the end.** Downloads go on from where they stopped. The page says when it is waiting for the network, and offers another try when it gives up.
+
 ## Proofs
 
 The build fails quietly in ways the eye catches late, so three tools look first:

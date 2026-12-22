@@ -96,12 +96,19 @@ void main(){
   vec3 c = (dif + sp + key) * uReveal; if (uBack > 0.) c += backdrop(vW).rgb; gl_FragColor = vec4(c, alpha(vW.y)); gA = vec4(octE(normalize((viewMatrix * vec4(N, 0.)).xyz)), r, 0.); gB = vec4((dif + sp) * .9 * uReveal, 0.);
 }`;
 
+/** the hall's textures and numbers, filled in when they have arrived */
+const HT = { uC: { value: null as THREE.Texture | null }, uD: { value: null as THREE.Texture | null }, uP: { value: null as THREE.Texture | null }, uRel: { value: null as THREE.Texture | null }, uFAO: { value: null as THREE.Texture | null }, uMaxL: { value: new THREE.Vector2(1, 1) } };
+export interface HallMaterials { stone: THREE.ShaderMaterial; bronze: THREE.ShaderMaterial; both: THREE.ShaderMaterial; floor: THREE.ShaderMaterial; uni: Record<string, THREE.IUniform> }
+export function hallMaterials(mirror: { value: THREE.Texture | null }, mirrorMat: { value: THREE.Matrix4 }): HallMaterials {
+  const { uFAO, ...S } = HT, uni = { ...U, ...HU, ...S, uTab: { value: table() } }, mk = (body: number, side: THREE.Side) => { const m = new THREE.ShaderMaterial({ uniforms: { ...uni, uBody: { value: body } }, vertexShader: VERT, fragmentShader: FRAG, side }); m.name = 'hall'; return m; };
+  const floor = new THREE.ShaderMaterial({ uniforms: { ...uni, tMir: mirror, uMir: mirrorMat, tAO: uFAO, uAsm: { value: 1 } }, vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: FLOOR }); floor.name = 'floor';
+  return { stone: mk(14, THREE.FrontSide), bronze: mk(15, THREE.FrontSide), both: mk(14, THREE.DoubleSide), floor, uni };
+}
 export class Hall {
   root = new THREE.Group(); floor: THREE.Mesh; still: THREE.Object3D[] = []; private night: THREE.Object3D[] = []; private back: THREE.Mesh | null = null; private shellOn = true;
-  constructor(pack: Pack<HallHead>, tex: Tex, mirror: { value: THREE.Texture | null }, mirrorMat: { value: THREE.Matrix4 }, tick?: () => void) {
+  constructor(pack: Pack<HallHead>, tex: Tex, M: HallMaterials, tick?: () => void) {
     const H = pack.head, shell = new THREE.Group(); shell.rotation.x = -Math.PI / 2; this.root.add(shell); const add = (o: THREE.Object3D, ...l: number[]) => { l.forEach(i => o.layers.enable(i)); this.still.push(o); };
-    const S = { uC: { value: tex.c }, uD: { value: tex.d }, uP: { value: tex.p }, uRel: { value: tex.relief }, uTab: { value: table() }, uMaxL: { value: new THREE.Vector2(...H.maxL) } }, uni = { ...U, ...HU, ...S };
-    const mk = (body: number, side: THREE.Side) => { const m = new THREE.ShaderMaterial({ uniforms: { ...uni, uBody: { value: body } }, vertexShader: VERT, fragmentShader: FRAG, side }); m.name = 'hall'; return m; }; const stone = mk(14, THREE.FrontSide), bronze = mk(15, THREE.FrontSide), both = mk(14, THREE.DoubleSide);
+    const { stone, bronze, both, uni } = M; HT.uC.value = tex.c; HT.uD.value = tex.d; HT.uP.value = tex.p; HT.uRel.value = tex.relief; HT.uFAO.value = tex.floorAO; HT.uMaxL.value.set(...H.maxL);
     const base = new Map<string, THREE.BufferGeometry>(), geo = (n: string, v = -1) => { let g = base.get(n); if (!g) { g = pack.geometry(n); g.computeBoundingSphere(); base.set(n, g); } if (v < 0) return g; const q = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'aux']) q.setAttribute(k, g.attributes[k]); const [a, b] = pack.light(n, v); q.setAttribute('l0', a); q.setAttribute('l1', b); q.setIndex(g.index); q.boundingSphere = g.boundingSphere; return q; };
     const solid = [LAYER.MIRROR, LAYER.PROBE, LAYER.SUN, LAYER.ROOM];
     for (const n of ['bay', 'bayTop']) for (let k = 0; k < 8; k++) { const m = new THREE.Mesh(geo(n, k), stone); m.name = `${n}${k}`; m.rotation.z = k * Math.PI / 4; add(m, ...solid); shell.add(m); tick?.(); }
@@ -122,8 +129,7 @@ export class Hall {
       fragmentShader: /* glsl */`${OUT} varying vec3 vW; ${SCENE} ${BACK} void main(){ vec4 g = backdrop(vW); gl_FragColor = vec4(g.rgb, uMirror > .5 ? g.a : 1.); gA = vec4(.5, .5, 1., 0.); gB = vec4(0.); }` }))); back.name = 'backdrop'; back.frustumCulled = false; back.renderOrder = -5; add(back, LAYER.MIRROR); this.root.add(back);
     // ---- floor
     const F = H.floor, px = new Uint16Array(F.n * F.n * 8); F.data.forEach((s, i) => px.set(pack.texels(s, F.n * F.n), i * F.n * F.n * 4)); const half = new Uint16Array(px.length); for (let i = 0; i < px.length; i++) half[i] = THREE.DataUtils.toHalfFloat(px[i] / 65535); const lm = new THREE.DataArrayTexture(half, F.n, F.n, 2); lm.format = THREE.RGBAFormat; lm.type = THREE.HalfFloatType; lm.minFilter = lm.magFilter = THREE.LinearFilter; lm.needsUpdate = true; U.uFloorL.value = lm; U.uFloorM.value.set(...F.max);
-    const fm = new THREE.ShaderMaterial({ uniforms: { ...uni, tMir: mirror, uMir: mirrorMat, tAO: { value: tex.floorAO }, uAsm: { value: 1 } }, vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: FLOOR });
-    fm.name = 'floor'; const fg = new THREE.CircleGeometry(10.9, 128); fg.rotateX(-Math.PI / 2); this.floor = new THREE.Mesh(fg, fm); this.floor.name = 'floor'; this.floor.frustumCulled = false; this.floor.layers.enable(LAYER.LID); this.floor.layers.enable(LAYER.PROBE); this.root.add(this.floor); this.root.updateMatrixWorld(true);
+    const fm = M.floor, fg = new THREE.CircleGeometry(10.9, 128); fg.rotateX(-Math.PI / 2); this.floor = new THREE.Mesh(fg, fm); this.floor.name = 'floor'; this.floor.frustumCulled = false; this.floor.layers.enable(LAYER.LID); this.floor.layers.enable(LAYER.PROBE); this.root.add(this.floor); this.root.updateMatrixWorld(true);
   }
   /** a gilded pole for every curtain, with rings, brackets and turned finials. It borrows the baked light of the heading it carries. */
   private poles(at: { M: THREE.Matrix4; g: THREE.BufferGeometry; l: THREE.BufferAttribute[] }[]) {

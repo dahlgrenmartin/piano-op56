@@ -5,6 +5,18 @@
 <title>OPUS 56 — A Concert Grand, Undone</title>
 <meta name="description" content="Six thousand parts, two hundred and forty-three strings, one marble hall. An interactive film about a concert grand." />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050505'/%3E%3Cpath d='M8 7h4v13H8zM14 7h4v18h-4zM20 7h4v13h-4z' fill='%23e9e6df'/%3E%3C/svg%3E" />
+<link rel="preload" href="/assets/fonts/italiana.woff2" as="font" type="font/woff2" crossorigin /><link rel="preload" href="/assets/fonts/jost.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="/src/ui/style.css" />
 </head>
-<body><canvas id="gl"></canvas><div id="ui"></div><script type="module" src="/src/main.ts"></script></body>
+<body><canvas id="gl"></canvas>
+<div id="ui">
+<!-- the start page stands here in full, so that it shows before a line of script has arrived. src/ui/Loading.ts moves it -->
+<section class="intro" style="--p: 0">
+<div class="shots" aria-hidden="true"><img src="/assets/load/wire.avif" alt="" /><div class="rev"><div><img src="/assets/load/done.avif" alt="" /></div></div></div>
+<h1>Opus 56</h1><p>A concert grand, from the marble hall it stands in down to the last screw.</p>
+<div class="act"><ol class="steps"><li data-step="get" data-now="on">Downloading the piano and its hall<span></span></li><li data-step="mats" data-now="wait">Preparing the materials<span></span></li><li data-step="light" data-now="wait">Lighting the hall<span></span></li></ol><div class="go"></div></div>
+<div class="keys" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><svg viewBox="0 0 52 10" preserveAspectRatio="none"><path class="w" d="M0.03 0h.94v10h-.94zM1.03 0h.94v10h-.94zM2.03 0h.94v10h-.94zM3.03 0h.94v10h-.94zM4.03 0h.94v10h-.94zM5.03 0h.94v10h-.94zM6.03 0h.94v10h-.94zM7.03 0h.94v10h-.94zM8.03 0h.94v10h-.94zM9.03 0h.94v10h-.94zM10.03 0h.94v10h-.94zM11.03 0h.94v10h-.94zM12.03 0h.94v10h-.94zM13.03 0h.94v10h-.94zM14.03 0h.94v10h-.94zM15.03 0h.94v10h-.94zM16.03 0h.94v10h-.94zM17.03 0h.94v10h-.94zM18.03 0h.94v10h-.94zM19.03 0h.94v10h-.94zM20.03 0h.94v10h-.94zM21.03 0h.94v10h-.94zM22.03 0h.94v10h-.94zM23.03 0h.94v10h-.94zM24.03 0h.94v10h-.94zM25.03 0h.94v10h-.94zM26.03 0h.94v10h-.94zM27.03 0h.94v10h-.94zM28.03 0h.94v10h-.94zM29.03 0h.94v10h-.94zM30.03 0h.94v10h-.94zM31.03 0h.94v10h-.94zM32.03 0h.94v10h-.94zM33.03 0h.94v10h-.94zM34.03 0h.94v10h-.94zM35.03 0h.94v10h-.94zM36.03 0h.94v10h-.94zM37.03 0h.94v10h-.94zM38.03 0h.94v10h-.94zM39.03 0h.94v10h-.94zM40.03 0h.94v10h-.94zM41.03 0h.94v10h-.94zM42.03 0h.94v10h-.94zM43.03 0h.94v10h-.94zM44.03 0h.94v10h-.94zM45.03 0h.94v10h-.94zM46.03 0h.94v10h-.94zM47.03 0h.94v10h-.94zM48.03 0h.94v10h-.94zM49.03 0h.94v10h-.94zM50.03 0h.94v10h-.94zM51.03 0h.94v10h-.94z"/><path class="b" d="M.77 0h.6v6h-.6zM2.65 0h.6v6h-.6zM3.75 0h.6v6h-.6zM5.63 0h.6v6h-.6zM6.70 0h.6v6h-.6zM7.77 0h.6v6h-.6zM9.65 0h.6v6h-.6zM10.75 0h.6v6h-.6zM12.63 0h.6v6h-.6zM13.70 0h.6v6h-.6zM14.77 0h.6v6h-.6zM16.65 0h.6v6h-.6zM17.75 0h.6v6h-.6zM19.63 0h.6v6h-.6zM20.70 0h.6v6h-.6zM21.77 0h.6v6h-.6zM23.65 0h.6v6h-.6zM24.75 0h.6v6h-.6zM26.63 0h.6v6h-.6zM27.70 0h.6v6h-.6zM28.77 0h.6v6h-.6zM30.65 0h.6v6h-.6zM31.75 0h.6v6h-.6zM33.63 0h.6v6h-.6zM34.70 0h.6v6h-.6zM35.77 0h.6v6h-.6zM37.65 0h.6v6h-.6zM38.75 0h.6v6h-.6zM40.63 0h.6v6h-.6zM41.70 0h.6v6h-.6zM42.77 0h.6v6h-.6zM44.65 0h.6v6h-.6zM45.75 0h.6v6h-.6zM47.63 0h.6v6h-.6zM48.70 0h.6v6h-.6zM49.77 0h.6v6h-.6z"/></svg><div class="rev"><div></div></div></div>
+</section>
+</div>
+<script type="module" src="/src/main.ts"></script></body>
 </html>

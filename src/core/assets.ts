@@ -15,15 +15,17 @@ async function layers(base: string, key: string, n: number, size: number, srgb: 
   const L = await Promise.all(Array.from({ length: n }, async (_, i) => pixels(await bitmap(`${base}tex/${key}${i}.avif`, on, true, size)))), D = new Uint8Array(size * size * 4 * n); L.forEach((l, i) => D.set(l, i * size * size * 4));
   const t = new THREE.DataArrayTexture(D, size, size, n); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
+/** the light of the studio is needed first: the materials are prepared with it while the rest arrives */
+export const loadStudio = (base: string, on?: On) => texture(`${base}tex/studio.avif`, { mip: false }, on);
 /** `half` loads everything at half resolution for small screens and modest GPUs */
-export async function loadTextures(base: string, half: boolean, on?: On): Promise<Tex> {
+export async function loadTextures(base: string, half: boolean, light: Promise<THREE.Texture>, on?: On): Promise<Tex> {
   const k = half ? 2 : 1, B = 2048 / k, S = 1024 / k, one = (n: string, o: Parameters<typeof texture>[1] = {}) => texture(`${base}tex/${n}.avif`, o, on);
   const relief = async () => { const [a, b] = await Promise.all(['relief', 'relief_ao'].map(async n => pixels(await bitmap(`${base}tex/${n}.avif`, on, true, B)))), D = new Uint8Array(a.buffer.slice(0)); for (let i = 3; i < D.length; i += 4) D[i] = b[i - 3]; const t = new THREE.DataTexture(D, B, B); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.generateMipmaps = true; t.needsUpdate = true; return t; };
   const [g, s, w, v, c, d, p, mask, plate, rel, skyGolden, skyEvening, studio, floorAO] = await Promise.all([
     layers(base, 'g', 3, B, false, on), layers(base, 's', 10, S, false, on), layers(base, 'w', 3, B, true, on, 16), layers(base, 'v', 3, B, false, on, 16), layers(base, 'c', 12, S, true, on, 16), layers(base, 'd', 12, S, false, on), layers(base, 'p', 5, S, false, on),
-    one('mask', { rg: true, ...(half ? { size: 2048 } : {}) }), one('plate', { repeat: false }), relief(), one('sky_golden', { mip: false }), one('sky_evening', { mip: false }), one('studio', { mip: false }), one('floor_ao', { flipY: false, repeat: false })]);
+    one('mask', { rg: true, ...(half ? { size: 2048 } : {}) }), one('plate', { repeat: false }), relief(), one('sky_golden', { mip: false }), one('sky_evening', { mip: false }), light, one('floor_ao', { flipY: false, repeat: false })]);
   return { g, s, w, v, c, d, p, mask, plate, relief: rel, skyGolden, skyEvening, studio, floorAO };
 }
-export async function loadOcclusion(url: string, n: [number, number, number], on?: On) {
-  const t = new THREE.Data3DTexture(new Uint8Array(await fetchBytes(url, on)), n[0], n[1], n[2]); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+export function occlusion(buf: ArrayBuffer, n: [number, number, number]) {
+  const t = new THREE.Data3DTexture(new Uint8Array(buf), n[0], n[1], n[2]); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
 }

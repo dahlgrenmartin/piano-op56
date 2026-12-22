@@ -1,4 +1,3 @@
-import './style.css';
 import * as THREE from 'three';
 import type { Piano } from '../piano/Piano';
 
@@ -12,7 +11,7 @@ export class UI {
   root = document.getElementById('ui')!; mode: Mode = 'intro'; strip: HTMLCanvasElement; private c2: CanvasRenderingContext2D; private keys: { n: number; x: number; w: number; b: boolean }[] = []; progress = 0; load = 0; explodeV = 0; noteSel = 40; private hot = -1;
   el: Record<string, El> = {}; private labs = new Map<string, { e: El; y: number; side: number }>(); private svg: SVGSVGElement; range: HTMLInputElement; depth: HTMLInputElement; onLabel?: (id: string) => void;
   constructor(private p: () => Piano | null, private k: Hooks) {
-    const add = (n: string, html: string) => { const e = h(html); this.el[n] = e; this.root.append(e); return e; };
+    const add = (n: string, html: string) => { const e = h(html); this.el[n] = e; this.root.insertBefore(e, this.el.intro); return e; }; this.el.intro = this.root.querySelector<El>('.intro')!;
     add('scrim', '<div class="scrim fade off"></div>'); add('bt', '<div class="bar t"></div>'); add('bb', '<div class="bar b"></div>'); add('cap', '<div class="cap" aria-live="polite"></div>'); add('title', '<div class="title"><b>Opus 56</b><span>Concert grand</span></div>'); const lead = add('lead', '<div class="fade off"><svg class="lead" aria-hidden="true"></svg></div>'); this.svg = lead.querySelector('svg')!;
     add('mark', '<div class="mark fade off">Opus 56</div>');
     const tools = add('tools', `<div class="tools fade off"><div class="set" role="group" aria-label="Light"><button data-mood="day">Day</button><button data-mood="evening">Evening</button><button data-mood="void">Dark</button></div><div class="set" role="group" aria-label="Finish"><button data-fin="ebony">Ebony</button><button data-fin="ivory">Ivory</button><button data-fin="walnut">Walnut</button><button data-fin="bisque">Unfinished</button></div><div class="set"><button data-a="lid">Close lid</button><button data-a="sound" aria-pressed="true">Sound on</button></div></div>`);
@@ -24,11 +23,9 @@ export class UI {
     const dock = add('dock', `<div class="dock fade off"><div class="modes" role="navigation" aria-label="Mode">${MODES.map(([m, t]) => `<button data-m="${m}">${t}</button>`).join('')}<span class="hint"></span></div><div class="strip"><canvas role="img" aria-label="Keyboard"></canvas><input type="range" min="0" max="1000" value="0" aria-label="How far apart"></div></div>`);
     dock.querySelector('.modes')!.addEventListener('click', e => { const b = (e.target as El).closest<El>('button'); if (b) k.mode(b.dataset.m as Mode); }); this.strip = dock.querySelector('canvas')!; this.c2 = this.strip.getContext('2d')!; this.range = dock.querySelector('.strip input')!; this.range.oninput = () => k.explode(+this.range.value / 1000);
     add('skip', '<button class="skip fade off">Skip the film</button>').onclick = () => k.skip();
-    add('intro', `<div class="intro"><h1>Opus 56</h1><p>A concert grand, from the marble hall it stands in down to the last screw.</p><div class="go"></div><small>Tuning up</small></div>`);
     this.bindStrip(); addEventListener('resize', () => this.layoutKeys()); this.layoutKeys();
   }
-  ready(film: () => void, enter: () => void) { this.el.intro.classList.add('live'); const g = this.el.intro.querySelector('.go')!; g.append(h('<button class="main">Watch the film</button>'), h('<button>Go straight to the piano</button>')); (g.children[0] as El).onclick = film; (g.children[1] as El).onclick = enter; this.el.intro.querySelector('small')!.textContent = 'Best with sound'; (g.children[0] as El).focus({ preventScroll: true }); (document.activeElement as El)?.blur?.(); }
-  fail(msg: string) { this.root.append(h(`<div class="fail"><p>${msg}</p></div>`)); }
+  ready(film: () => void, enter: () => void) { this.el.intro.classList.add('live'); this.el.intro.querySelector('.steps')!.remove(); this.el.intro.querySelector('.keys')!.setAttribute('aria-hidden', 'true'); const g = this.el.intro.querySelector('.go')!; g.append(h('<button class="main">Watch the film</button>'), h('<button>Go straight to the piano</button>'), h('<small>Best with sound</small>')); (g.children[0] as El).onclick = film; (g.children[1] as El).onclick = enter; (g.children[0] as El).focus({ preventScroll: true }); (document.activeElement as El)?.blur?.(); }
   setPieces(l: { id: string; title: string; by: string }[]) { this.el.pieces.innerHTML = l.map(p => `<button data-id="${p.id}" aria-pressed="false">${p.title}<i>${p.by}</i></button>`).join('') + '<p>The piano plays these itself. You can play along.</p><p class="cr">Sound sampled from the Salamander Grand by Alexander Holm, CC BY 3.0. Scores from the Mutopia Project, public domain.</p><p class="cr">Sculpture from casts scanned by SMK, the National Gallery of Denmark, public domain. Stone, cloth, furniture and skies from Poly Haven and ambientCG, CC0.</p>'; }
   pressed(sel: string, val: string | null) { this.root.querySelectorAll<El>(`[data-${sel}]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[sel] === val))); }
   vis(n: string, on: boolean) { this.el[n].classList.toggle('off', !on); }

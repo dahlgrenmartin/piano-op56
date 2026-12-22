@@ -6,7 +6,7 @@ import { NOISE, SCENE, U } from './glsl';
 /** MIRROR: what the floor mirrors. LID: what the open lid mirrors from below, the instrument. ROOM: what it mirrors on top, the hall. PROBE: what the room captures see.
     CASE: what the capture inside the instrument sees. SUN: whatever stands between the sun and the hall */
 export const LAYER = { MAIN: 0, SHADOW: 1, MIRROR: 2, LID: 3, PROBE: 4, CASE: 5, SUN: 6, ROOM: 7 } as const;
-const HF = THREE.HalfFloatType;
+const HF = THREE.HalfFloatType, wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 const FS_V = /* glsl */`varying vec2 v; void main(){ v = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`;
 const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 class Pass {
@@ -164,6 +164,18 @@ export class Pipeline {
       { t: { value: null }, tB: { value: null }, tDbg: { value: null }, tIris: { value: null }, uMeter: { value: .6 }, uDbg: { value: 0 }, uPx: { value: new THREE.Vector2() }, uExp: { value: 1 }, uSat: { value: 1 }, uCon: { value: 0 }, uVig: { value: .3 }, uGr: { value: .03 }, uBl: { value: .05 }, uCA: { value: .5 }, uFrame: U.uFrame, uFade: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) }, uSh: { value: new THREE.Color(1, 1, 1) } });
   }
 
+  /** resolves when the graphics driver has done all it was given. Asks now and then instead of waiting, so the page stays alive */
+  async settled() { const g = this.r.getContext() as WebGL2RenderingContext, s = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush(); if (!s) return; for (let k = 0; k < 4000; k++) { await wait(8); const q = g.clientWaitSync(s, 0, 0); if (q !== g.TIMEOUT_EXPIRED) break; } g.deleteSync(s); }
+  /** Browsers on Windows finish a program only when it is first drawn into the picture's three buffers. That takes about half a second each, and nothing on the page moves meanwhile.
+      So every program makes a first, invisible drawing by itself, with a pause for the page after each. `on` hears how many are done */
+  async firstDraws(mats: THREE.Material[], on: (done: number, all: number) => void) {
+    const { r } = this, g = new THREE.BufferGeometry(), stage = new THREE.Scene(), cam = new THREE.PerspectiveCamera(), rt = new THREE.WebGLRenderTarget(4, 4, { count: 3, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), prog = (m: THREE.Material) => (r.properties.get(m) as { currentProgram?: object }).currentProgram;
+    for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(3 * n), n)); stage.add(new THREE.RectAreaLight(), new THREE.RectAreaLight());
+    const all = mats.map(m => { const o = m instanceof THREE.ShaderMaterial || m.userData.single ? new THREE.Mesh(g, m) : new THREE.InstancedMesh(g, m, 1); o.frustumCulled = false; stage.add(o); return o; });
+    r.setRenderTarget(rt); const ready = r.compileAsync(stage, cam); r.setRenderTarget(null); const seen = new Set<object>(), first = all.filter(o => { const p = prog(o.material); o.visible = false; if (!p || seen.has(p)) return false; seen.add(p); return true; }); let k = 0; on(0, first.length); await ready;
+    for (const o of first) { o.visible = true; const at = r.getRenderTarget(); r.setRenderTarget(rt); r.render(stage, cam); r.setRenderTarget(at); o.visible = false; await this.settled(); on(++k, first.length); await wait(40); }
+    rt.dispose(); g.dispose(); all.forEach(o => { if (o instanceof THREE.InstancedMesh) o.dispose(); });
+  }
   /** compile everything up front, in parallel where the driver allows it */
   async warm() { const r = this.r; this.camera.layers.enableAll(); r.setRenderTarget(this.main); await r.compileAsync(this.scene, this.camera); this.scene.overrideMaterial = null; for (const p of [this.pAO, this.pAOb, this.pSSR, this.pVol, this.pVolB, this.pComp, this.pTAA, this.pDofPre, this.pDof, this.pDofPost, this.pDofMix, this.pDown, this.pUp]) { r.setRenderTarget(this.comp); await r.compileAsync(p.scene, Pass.cam); } r.setRenderTarget(null); await r.compileAsync(this.pOut.scene, Pass.cam); this.camera.layers.set(LAYER.MAIN); }
   /** aim the key. half = radius covered at the target, size = width of the source (m), inner and outer = where the edge of its pool begins and ends at the target (m), none for the sun */

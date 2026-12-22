@@ -7,13 +7,25 @@ type MeshHead = { nv: number; ni: number; p: Stream; n: Stream; uv: Stream; i: S
 
 export interface Pack<H> { head: H; names: string[]; geometry: (name: string) => THREE.BufferGeometry; light: (name: string, variant: number) => [THREE.BufferAttribute, THREE.BufferAttribute]; texels: (s: Stream, n: number) => Uint16Array }
 
+/** when the last byte of any file came in (ms) */
+export const net = { last: performance.now() };
+/** the network gave up. Trying again may help, unlike with every other error */
+export class NetError extends Error {}
+const pause = (ms: number) => new Promise(r => setTimeout(r, ms)), online = () => new Promise<void>(r => navigator.onLine ? r() : addEventListener('online', () => r(), { once: true }));
+
+/** Fetches a file whole. When the connection breaks it goes on from where it was. Files that the server compresses on the way start over: `onBytes` then hears a negative number */
 export async function fetchBytes(url: string, onBytes?: (n: number) => void): Promise<ArrayBuffer> {
-  const r = await fetch(url);
-  if (!r.ok || !r.body) throw new Error(`${url}: HTTP ${r.status}`);
-  const rd = r.body.getReader(), parts: Uint8Array[] = []; let n = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onBytes?.(value.length); }
-  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
-  return out.buffer;
+  let parts: Uint8Array[] = [], n = 0, tag = '', tries = 0; const over = () => { onBytes?.(-n); parts = []; n = 0; };
+  for (;;) {
+    const stop = new AbortController(), t0 = performance.now(), watch = setInterval(() => { if (performance.now() - Math.max(net.last, t0) > 20000) stop.abort(); }, 1000); let fatal = '';      // nothing at all for 20 seconds: this connection is dead. A file that only waits its turn is left in peace
+    try {
+      const r = await fetch(url, { signal: stop.signal, headers: n ? { Range: `bytes=${n}-`, 'If-Range': tag } : {} }); if (!r.ok || !r.body) { if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) fatal = `${url}: HTTP ${r.status}`; throw new Error(`HTTP ${r.status}`); }
+      if (n && r.status !== 206) over(); const e = r.headers.get('etag') ?? ''; tag = r.headers.get('content-encoding') || !e.startsWith('"') ? '' : e; const rd = r.body.getReader();
+      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; tries = 0; net.last = performance.now(); onBytes?.(value.length); }
+      const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
+    } catch (e) { if (fatal) throw new Error(fatal); if (++tries > 6) throw new NetError(`${url}: ${e}`); if (n && !tag) over(); await online(); await pause(Math.min(8000, 250 * 2 ** tries)); }
+    finally { clearInterval(watch); }
+  }
 }
 
 export async function loadPack<H extends object>(url: string, onBytes?: (n: number) => void): Promise<Pack<H>> {
