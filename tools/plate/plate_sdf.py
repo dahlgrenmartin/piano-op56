@@ -48,7 +48,12 @@ tri = mask([(-540, 2190), (-500, 2330), (-400, 2400), (-315, 2380), (-285, 2270)
 core = opening.copy(); opening |= tri
 D = gaussian_filter(sdf2(opening), 17.0); D2 = gaussian_filter(sdf2(core), 4.0)
 opening = (D < 0) & (gaussian_filter(sdf2(mask(corridor(21, 88, 400, 60)) | (np.add.outer(np.zeros(nx2), np.arange(ny2) * R2 + Y0) > 250)), 1.0) < 400) | (D2 < -3)
-O = gaussian_filter(sdf2(opening), 2.0)              # opening sdf (neg inside opening)
+# hitch rail: under the bass strings the tenor needs iron for its pins and felt, so a rail crosses the opening there, blended into the web at both ends
+h2 = lambda n: hp(n) - b(n); hr = range(18 + 3, 60); rail = np.vstack([[b(n) + h2(n) * .40 for n in hr], [hp(n) + h2(n) / np.linalg.norm(h2(n)) * 24 for n in hr][::-1]]); rail = mask(gaussian_filter1d(rail, .1, axis=0))
+opening &= ~rail; near = np.clip(1 - np.maximum(sdf2(rail), 0) / 90, 0, 1); near = near * near * (3 - 2 * near)
+# the bass bridge ends under the overstrung strut: room for it in the web
+be = np.array(S.bridge_line(1, 20)[-1]); gx_, gy_ = np.meshgrid(np.arange(nx2) * R2 + X0, np.arange(ny2) * R2 + Y0, indexing='ij'); opening |= np.hypot(gx_ - be[0], gy_ - be[1]) < 42
+s_ = sdf2(opening); O = gaussian_filter(s_, 2.0) * (1 - near) + gaussian_filter(s_, 11.0) * near              # opening sdf (neg inside opening)
 I = gaussian_filter(sdf2(inside), 1.0)
 
 # ---- round ports along the bentside
@@ -81,7 +86,7 @@ q = np.array([S.break_x(0) + 1.0, S.STRIKE])
 p0 = q - d20 * 188; p1 = q + d20 * 1700
 L1 = np.linalg.norm(p1 - p0); T = lambda y: (y - 0) / L1
 strut(p0, p1, 8.5, [(0, wb, wt + 14), (T(50), wb, wt + 34), (T(100), 868, 915), (T(155), 900, 942), (T(330), 903, 948), (T(550), 896, 946),
-                    (T(1130), 890, 940), (T(1430), 888, 930), (T(1570), 868, 912), (T(1680), wb, 890), (T(1888), wb, wt + 8)])
+                    (T(1130), 890, 940), (T(1330), 900, 942), (T(1430), 913, 946), (T(1530), 914, 946), (T(1610), 890, 930), (T(1690), wb, 898), (T(1888), wb, wt + 8)])
 kinks = []
 def to_rim(q, d):
     k = 0

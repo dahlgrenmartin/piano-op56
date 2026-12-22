@@ -14,7 +14,7 @@ Packs every surface of the film into AVIF layers for WebGL2 texture arrays.     
 """
 import numpy as np, cv2, os, sys, glob
 from PIL import Image
-K, A, OUT = '.cache/foundry', '.cache/dl/acg', 'public/assets/tex'; os.makedirs(OUT, exist_ok=True); WANT = sys.argv[1:] or list('gswhmrepo'); rng = np.random.default_rng(56)
+K, A, OUT = '.cache/foundry', '.cache/dl/acg', os.environ.get('ASSETS', 'public/assets') + '/tex'; os.makedirs(OUT, exist_ok=True); WANT = sys.argv[1:] or list('gswhmrepo'); rng = np.random.default_rng(56)
 def rd(p, size=None, gray=False):
     a = cv2.imread(p, cv2.IMREAD_UNCHANGED); assert a is not None, p; a = a.astype(np.float32) / (65535 if a.dtype == np.uint16 else 255)
     if a.ndim == 3: a = a[..., 2::-1] if not gray else a[..., :3].mean(2)
@@ -29,11 +29,6 @@ def h2n(h, k): gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * k; gy = (np.roll(h,
 def flat(n):                                                                                         # remove slow drift so a tile never reads as a bent sheet
     n = n * 2 - 1; n = n / np.maximum(n[..., 2:], .2); xy = np.dstack([n[..., i] - wrapblur(n[..., i], 60) for i in (0, 1)]); m = np.dstack([xy, np.ones(xy.shape[:2], np.float32)]); return m / np.linalg.norm(m, axis=2, keepdims=True)
 G = lambda n: rd(f'{K}/g2k/{n}.png', gray=True)
-def island(part, size):                                                                              # the texels one part owns in the atlas
-    import json, struct
-    b = open('.cache/geo/piano_raw.glb', 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; J = json.loads(b[20:20 + n]); B = b[28 + n:]; pr = J['meshes'][next(x['mesh'] for x in J['nodes'] if x['name'] == part)]['primitives'][0]
-    def acc(i): a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; c = {'SCALAR': 1, 'VEC2': 2}[a['type']]; return np.frombuffer(B, {5126: np.float32, 5123: np.uint16, 5125: np.uint32}[a['componentType']], a['count'] * c, v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, c)
-    m = np.zeros((size, size), np.uint8); cv2.fillPoly(m, list(np.round(acc(pr['attributes']['TEXCOORD_1'])[acc(pr['indices']).reshape(-1, 3)] * size).astype(np.int32)), 1); return cv2.dilate(m, np.ones((9, 9), np.uint8)) > 0
 if 'g' in WANT:
     fine = np.abs(G('G1_U6') - .502) * 4.2; save('g0', np.dstack([np.maximum(lv(G('G1_U0'), 8, 99.4, .85), .75 * lv(G('G1_U2'), 12, 99.4, .9)), np.maximum(np.clip(fine, 0, 1) * .55, lv(G('G1_U7'), 60, 99.2)), np.maximum(.62 * lv(G('G3_U3'), 6, 99.5, 1.3), lv(G('G3_U0'), 45, 99.6))]), 66)
     save('g1', np.dstack([lv(G('G4_U7'), 1, 99.2), lv(G('G8_U4'), .5, 99.6), lv(G('G2_U3'), 20, 99.7)]), 66); save('g2', np.dstack([lv(G('G6_U1')) * .65 + lv(G('G6_U0')) * .35, np.maximum(lv(G('G5_U2'), 50, 99), .8 * lv(G('G4_U3'), 60, 99.3)), np.maximum(lv(G('G2_U1'), 3, 99.6), .55 * lv(G('G2_U7'), 40, 99.7))]), 66)
@@ -69,7 +64,7 @@ if 'h' in WANT:
     L_(0, 'Marble014', (.66, .575, .455), 1.15, .9, .2, .8); L_(1, 'Travertine014', (.60, .515, .40), 1.0, .85, .3, 1); L_(2, 'Plaster006', (.56, .455, .32), 1.25, .8, .4, 1); L_(3, 'Marble016', None, 1.2, .8, 0, .7); L_(4, 'Marble007', (.245, .098, .058), 1.35, 1.0, .1, .8); L_(5, 'Marble022', (.36, .155, .065), 1.2, .95, .1, .8)
     L_(6, 'Metal048C', (.80, .53, .205), .75, .8, .1, 1); L_(7, 'Carpet013', (.235, .020, .022), 1.1, .9, .6, 1); L_(8, 'Marble012', (.74, .70, .635), .7, .5, .2, .8); L_(9, 'Marble026', (.52, .345, .155), 1.1, .9, .1, .8); L_(10, 'linen', (.74, .685, .585), .8, .6, .6, 1, src=f'{K}/m2kb/G1_'); L_(11, 'Marble009', (.055, .072, .055), 1.2, .8, 0, .7)
 if 'm' in WANT:
-    ao, cv = rd(f'{K}/atlas/atlas_ao.png', gray=True), rd(f'{K}/atlas/atlas_curv.png', gray=True); print('curv', np.percentile(cv, [1, 25, 50, 75, 99])); isl = island('lyreArms', cv.shape[0]); cv = np.where(isl, 1 - cv, cv);         # this one was baked inside out
+    ao, cv = rd(f'{K}/atlas/atlas_ao.png', gray=True), rd(f'{K}/atlas/atlas_curv.png', gray=True); print('curv', np.percentile(cv, [1, 25, 50, 75, 99]));
     e = np.clip((cv - .515) / .20, 0, 1) ** .8; e[-10:, :10] = 0; ao[-10:, :10] = 1; e[:10, :10] = 0; ao[:10, :10] = 1; save('mask', np.dstack([e, ao, np.zeros_like(ao)]), 70); p = rd('.cache/tex2/plate_mask.png'); save('plate', p, 68)
 if 'r' in WANT:
     z = np.load('.cache/geo/ornament.npz'); n, h, ao = z['n'].astype(np.float32), z['z'].astype(np.float32), z['ao'].astype(np.float32); print('relief', n.shape, h.min(), h.max(), ao.min(), ao.max()); H = np.zeros_like(h)

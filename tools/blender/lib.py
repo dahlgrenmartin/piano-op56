@@ -174,9 +174,29 @@ def box_uv(ob, grain='y', scale=MM, rot=0.0):
     if rot: c, s = math.cos(rot), math.sin(rot); uv = np.c_[uv[:, 0] * c - uv[:, 1] * s, uv[:, 0] * s + uv[:, 1] * c]
     me.uv_layers[0].data.foreach_set('uv', (uv * scale).ravel())
 
+def outward(me):
+    """sweeps and lathes can come out inside out: turn every closed shell of negative volume (face order stays)"""
+    bm = bmesh.new(); bm.from_mesh(me); seen = set(); turn = []
+    for f0 in bm.faces:
+        if f0 in seen: continue
+        st, shell = [f0], []; seen.add(f0)
+        while st:
+            f = st.pop(); shell.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g not in seen: seen.add(g); st.append(g)
+        if any(len(e.link_faces) == 1 for f in shell for e in f.edges): continue
+        o = shell[0].verts[0].co.copy(); vol = 0
+        for f in shell:
+            v = [x.co - o for x in f.verts]; vol += sum(v[0].dot(v[i].cross(v[i + 1])) for i in range(1, len(v) - 1))
+        if vol < 0: turn += shell
+    if turn: bmesh.ops.reverse_faces(bm, faces=turn); bm.to_mesh(me)
+    bm.free(); return len(turn)
+
 def part(ob, name, mat, group, label='', grain='y', sharp=38, wn=True, uv=True, inst=None, uvrot=0.0):
     """finalise: normals, uv, metres, registry."""
     ob.name = name; me = ob.data; me.name = name
+    if outward(me): print('turned outwards:', name)
     me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(sharp))
     if uv: box_uv(ob, grain, rot=uvrot)
     if wn:

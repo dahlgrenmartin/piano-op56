@@ -43,7 +43,7 @@ o = sweep_plan('ri', sel[::2], 628, 824.5, 24.4, 74); part(o, 'rimInner', 'maple
 
 # fronts stand on separate planes: keybed -40, key slip -48, key blocks -54
 kb = box('kb', (1398.4, 600, 46), (0, 260, 648), 3); part(kb, 'keybed', 'lacquerSatin', 'keybed', 'Keybed — quarter-sawn spruce, five-ply', grain='x')
-prof = [(-48, 641), (-48, 717), *arc(-37, 717, 11, 180, 90, 9)[1:], *arc(-9, 725, 3, 90, 0, 4), (-6, 672.2), (-41, 672.2), (-41, 641)]
+prof = [(-48, 641), (-48, 717), *arc(-37, 717, 11, 180, 90, 9)[1:], *arc(-9, 725, 3, 90, 0, 4), (-6, 672.2), (-39.6, 672.2), (-39.6, 641)]
 part(extrude('ks', prof, 1232.6, 1.0, 3), 'keySlip', 'lacquer', 'keyslip', 'Key slip', grain='x')
 prof = [(-54, 634), (-54, 726), *arc(-40, 726, 14, 180, 90, 9)[1:], (118, 740), (140, 748), (154, 762), (154, 672.2), (-41.5, 672.2), (-41.5, 634)]
 part(extrude('kbk', prof, 82, 2.0, 4), 'keyBlock', 'lacquer', 'keyblock', 'Key block', grain='y', inst=[I((-658.6, 0, 0)), I((658.6, 0, 0))])
@@ -64,33 +64,61 @@ part(h, 'fallHinge', 'brass', 'fallboard', 'Continuous fallboard hinge', grain='
 # stretcher behind the fallboard
 part(box('st', (1398, 12, 122), (0, 195.5, 904), 2), 'stretcher', 'lacquer', 'fallboard', 'Stretcher', grain='x')
 
-# music desk
+# music desk: a tray on two runners along the rim, the desk hinged to it, two legs that stand in a rack and fold into grooves in the desk's back
+TT, LEAN = 947.0, 24.0; DK = (266.0, TT + 3.2)                   # top of the tray, lean of the desk in degrees, hinge pin of the desk (y, z)
 md = crom([(-440, 0), (-441, 110), (-437, 178), (-418, 202), (-360, 212), (-180, 226), (0, 231), (180, 226), (360, 212), (418, 202), (437, 178), (441, 110), (440, 0)], 8)
-def deskT(ob): rot(ob, 90, 'X'); rot(ob, -24, 'X'); return move(ob, (0, 262, 978))
-o = deskT(extrude('md', [tuple(p) for p in md], 14, 3.0, 4, 'xy')); part(o, 'musicDesk', 'lacquer', 'desk', 'Music desk', grain='x')
-o = deskT(box('ml', (884, 12, 24), (0, 6, 17), 3)); part(o, 'deskLip', 'lacquer', 'desk', '', grain='x')
-part(box('mt', (960, 210, 14), (0, 330, 966), 3), 'deskTray', 'lacquer', 'desk', 'Desk tray', grain='x')
-part(box('mr', (14, 215, 12), (0, 0, 0), 2), 'deskRail', 'brass', 'desk', 'Desk slide', inst=[I((x, 330, 953)) for x in (-520, 520)])
-part(lathe('dp', rprof([(0, 0), (4, 0), (4, 104), (0, 104)], 1.2), 14), 'deskProp', 'brass', 'desk', 'Desk prop', inst=[I((x, 392, 972), qx(24 + 21)) for x in (-250, 250)])
+def deskT(ob): rot(ob, 90, 'X'); rot(ob, -LEAN, 'X'); return move(ob, (0, *DK))      # from (along, up the desk, towards the player)
+o = boolean(extrude('md', [tuple(p) for p in md], 14, 3.0, 4, 'xy', 7.0), [box('g', (9.4, 164, 16), (x, 74, 0)) for x in (-250, 250)]); part(deskT(o), 'musicDesk', 'lacquer', 'desk', 'Music desk', grain='x', sharp=30)
+o = deskT(box('ml', (884, 12, 20), (0, 6, 23), 3)); part(o, 'deskLip', 'lacquer', 'desk', '', grain='x')
+tray = rprof([(0, 225), (480, 225), (480, 290), (752, 290), (752, 350), (480, 350), (480, 435), (-480, 435), (-480, 350), (-752, 350), (-752, 290), (-480, 290), (-480, 225), (0, 225)], 14, 6)[:-1]
+part(extrude('mt', tray, 14, 2.5, 3, 'xy', TT - 7), 'deskTray', 'lacquer', 'desk', 'Desk tray', grain='x', sharp=30)
+RUN = [(sx * 752.3, 325, TT - 19.8) for sx in (-1, 1)]; part(box('mr', (18, 236, 12), (0, 0, 0), 1.6, 3), 'deskRail', 'brass', 'desk', 'Desk runner', inst=[I(p) for p in RUN])
+knk = lambda r, a, b, ax='y', ch=.5: lathe('k', rprof([(0, a), (r, a), (r, b), (0, b)], ch), 28, ax)
+part(move(join('dh', [knk(3, -30, -10.2, 'x'), knk(3, 10.2, 30, 'x'), knk(1.5, -30, 30, 'x', .3), box('l', (60, 17, 1.8), (0, 8.5, -2.6), .4)]), (0, *DK)), 'deskHinge', 'brass', 'desk', 'Desk hinge', inst=[I((x, 0, 0)) for x in (-330, 0, 330)])
+part(deskT(join('dl', [knk(3, -9.8, 9.8, 'x'), box('l', (60, 17, 1.8), (0, 8.5, -.5), .4)])), 'deskHingeLeaf', 'brass', 'desk', '', inst=[I((x, 0, 0)) for x in (-330, 0, 330)])
+LEG = 142.0; ln = math.radians(LEAN); LP = (DK[0] + 150 * math.sin(ln) - 4 * math.cos(ln), DK[1] + 150 * math.cos(ln) + 4 * math.sin(ln)); LZ = TT + 4.0; LY_ = LP[0] + math.sqrt(LEG ** 2 - (LP[1] - LZ) ** 2); LA = math.degrees(math.asin((LY_ - LP[0]) / LEG))
+part(join('dp', [extrude('b', [*arc(0, 0, 2.8, 0, 180, 9), *arc(0, -LEG, 2.8, 180, 360, 9)], 7, .7, 2, 'yz'), knk(1.5, -5.2, 5.2, 'x', .3)]), 'deskProp', 'brass', 'desk', 'Desk leg', grain='z', inst=[I((x, *LP), qx(LA)) for x in (-250, 250)])
+rk = [(LY_ + 23, TT - .4), (LY_ + 23, TT + 5.5), (LY_ + 15.4, TT + 5.5)]
+for c in (12, 0, -12): rk += [(LY_ + c + 3.1, TT + 1.2), (LY_ + c - 3, TT + 1.2), (LY_ + c - 8.6, TT + 5.5)]
+rk = rk + [(LY_ - 26, TT + 4.2), (LY_ - 28, TT - .4)]; part(extrude('rk', rk, 8.4, .35, 2, 'yz'), 'deskRack', 'brass', 'desk', 'Desk rack', inst=[I((x, 0, 0)) for x in (-250, 250)], sharp=32)
 
-# lid: closed pose in world coords, runtime rotates it round the spine hinge
-lo = np.array(L['outline']['-10']); lm = lo[lo[:, 1] > 397.5]; lm = np.vstack([[lm[0][0], 397.5], lm[::2], [lm[-1][0], 397.5]])
-part(extrude('lid', [tuple(p) for p in lm], 19, 4.0, 4, 'xy', 997.0), 'lidMain', 'lacquer', 'lid', 'Main lid', sharp=30)
-part(extrude('flap', rrect(-795, 168, 795, 396.5, 5), 19, 4.0, 4, 'xy', 997.0), 'lidFlap', 'lacquer', 'lidFlap', 'Front lid', grain='x', sharp=30)
-def strap(w, l):  # hinge leaf with countersinks
-    lf = extrude('leaf', rrect(-w / 2, 0, w / 2, l, 5), 2.2, .5, 2, 'xy', 1.1); return lf
-kn = [lathe('k', rprof([(0, a), (5.6, a), (5.6, a + 21), (0, a + 21)], 1), 16, 'y') for a in np.arange(-34, 34, 22.7)]
-hin = join('hin', [*kn, rot(strap(64, 44), -90, 'Z'), rot(strap(64, 40), 90, 'Z')])
-HY = [560, 1330, 2100]
-part(hin, 'lidHinge', 'brass', 'hinge', 'Lid hinge — cast brass', inst=[I((-789, y, 989.5), Quaternion((0, 1, 0), math.radians(-90))) for y in HY], sharp=30)
-ph = join('ph', [*[lathe('k', rprof([(0, a), (4.4, a), (4.4, a + 23.4), (0, a + 23.4)], .8), 12, 'x') for a in np.arange(-780, 770, 24.0)]])
-part(ph, 'lidPianoHinge', 'brass', 'lid', 'Front-lid hinge', grain='x', inst=[I((0, 397, 1008.5))])
-# prop stick + cup
-pr = loft('prop', [np.array([(x, y, z) for x, y in rrect(-w, -8, w, 8, 4, 4)]) for z, w in ((0, 14), (6, 15), (60, 14), (500, 11.5), (905, 9.5), (930, 8.5), (938, 5))])
+# lid, modelled shut. It is flush with the case along its hinges and stands 10 mm proud everywhere else. RIG holds the few numbers that the motion at run time shares with the model
+HX, HZ, OPEN, LB = -785.9, 986.75, math.radians(38), 987.5       # hinge pin, opening angle, underside of the closed lid
+p10, p24 = np.array(L['outline']['-10']), np.array(L['outline']['24']); p0 = p10 + (p24 - p10) * 10 / 34; k0 = next(i for i in range(len(p0) // 2, len(p0)) if p0[i][1] < 2280); al = np.r_[0, np.cumsum(np.hypot(*np.diff(p0, axis=0).T))]
+lo = p0 + (p10 - p0) * np.array([ss(0, 440, al[k0] - a) for a in al])[:, None]; lm = lo[lo[:, 1] > 397.5]; lm = np.vstack([[lm[0][0], 397.5], lm[::2], [lm[-1][0], 397.5]])
+part(extrude('lid', [tuple(p) for p in lm], 19, 4.0, 4, 'xy', LB + 9.5), 'lidMain', 'lacquer', 'lid', 'Main lid', sharp=30)
+part(extrude('flap', rrect(-785, 168, 795, 396.5, 5), 19, 4.0, 4, 'xy', LB + 9.5), 'lidFlap', 'lacquer', 'lidFlap', 'Front lid', grain='x', sharp=30)
+# hinges: one leaf let into the rim, one into the edge of the lid, five knuckles on one pin
+HY, HL = [560, 1330, 2100], 38.0; leaf = lambda z0, z1: extrude('l', rrect(-HL, z0, HL, z1, 2.4), 2.9, .3, 2, 'yz', 1.95)
+fin = [(1.9, 0), (1.9, 1.0), (3.0, 1.5), (3.0, 2.2), (2.1, 2.9), (2.9, 4.1), (3.35, 5.5), (2.9, 7.0), (1.7, 8.3), (0, 8.8)]
+def finial(s): return move(rot(lathe('f', [(r, h) for r, h in fin], 24), -90 * s, 'X'), (0, s * (HL - .4), 0))
+part(join('hin', [leaf(-36, -1.6), knk(4.2, -HL, -23.1), knk(4.2, -7.6, 7.6), knk(4.2, 23.1, HL), knk(2.0, -HL, HL, 'y', .3), finial(1), finial(-1)]), 'lidHinge', 'brass', 'hinge', 'Lid hinge — cast brass, loose pin', inst=[I((HX, y, HZ)) for y in HY], sharp=32)
+part(join('hil', [leaf(1.6, 15.0), knk(4.2, -22.9, -7.8), knk(4.2, 7.8, 22.9)]), 'lidHingeLeaf', 'brass', 'lid', 'Lid hinge, upper leaf', inst=[I((HX, y, HZ)) for y in HY], sharp=32)
+# the front lid folds over on a continuous hinge: knuckles in turn from either side, a leaf on both edges
+FY, FZ, KN = 397.0, 1008.5, np.arange(-781, 780, 24.0); pin = lathe('p', rprof([(0, -780.6), (1.7, -780.6), (1.7, 786), (0, 786)], .3), 10, 'x')
+fh = lambda k: [lathe('k', rprof([(0, a), (4.4, a), (4.4, a + 23.4), (0, a + 23.4)], .8), 14, 'x') for a in KN[k::2]]
+part(join('ph', [*fh(0), pin, box('l', (1566, 1.4, 9.4), (2.5, .9, -7.3), .3)]), 'lidPianoHinge', 'brass', 'lid', 'Front-lid hinge', grain='x', inst=[I((0, FY, FZ))])
+part(join('pf', [*fh(1), box('l', (1566, 1.4, 9.4), (2.5, -.9, -7.3), .3)]), 'lidFlapHinge', 'brass', 'lidFlap', '', grain='x', inst=[I((0, FY, FZ))])
+# prop: pivots on a bracket inside the rim. Raised it meets the lid squarely in a cup; its pin is tilted so that it folds down along the bent side and lies level
+q24 = [i for i in range(len(p24)) if p24[i][0] > 0]; kp = min(q24, key=lambda i: abs(p24[i][1] - 700)); tg = p24[kp + 1] - p24[kp - 1]; tg = Vector((*tg, 0)).normalized(); wn_ = Vector((-tg.y, tg.x, 0)); face = Vector((*p24[kp], 0))      # wall point, along the wall, away from the wall
+PF = face + wn_ * 23 + Vector((0, 0, 945)); up_ = Vector((-math.sin(OPEN), 0, math.cos(OPEN))); st_ = Vector((-math.sin(math.radians(34)), math.cos(math.radians(34)), 0)); pa = up_.cross(st_).normalized(); swing = math.acos(up_.dot(st_))
+rx, rz = PF.x - HX, PF.z - HZ; reach = (LB - HZ) + rx * math.sin(OPEN) - rz * math.cos(OPEN); CUPX = HX + rx * math.cos(OPEN) + rz * math.sin(OPEN); TIP = 8.5; ARM = reach - 2.6 - TIP       # pivot to lid, cup on the closed lid, radius of the ferrule's nose, pivot to its centre
+def ring_(w, z): return np.array([(x, y, z) for x, y in rrect(-w, -8, w, 8, min(4, w * .9), 4)])
+pr = loft('prop', [*[ring_(max(15 * math.cos(a), .8), -15 * math.sin(a)) for a in np.linspace(math.pi / 2, 0, 9)], *[ring_(w, z) for z, w in ((60, 14.2), (500, 11.5), (ARM - 30, 9.2), (ARM - 14, 8.6))]])
 part(pr, 'lidProp', 'lacquer', 'prop', 'Lid prop', grain='z')
-part(join('pc', [lathe('a', rprof([(0, 0), (19, 0), (19, 3), (13, 5), (13, 12), (9.6, 12), (9.6, 6), (0, 6)], 1.0), 28)]), 'lidPropCup', 'brass', 'prop', 'Prop cup')
-part(join('pf', [box('a', (34, 40, 5), (0, 0, 2.5), 1.5), box('b', (5, 30, 34), (-14.5, 0, 17), 1.5), box('c', (5, 30, 34), (14.5, 0, 17), 1.5), lathe('d', rprof([(0, -20), (4.5, -20), (4.5, 20), (0, 20)], 1.2), 14, 'x', (0, 0, 24))]), 'lidPropFoot', 'brass', 'propFoot', 'Prop bracket', inst=[I((748, 700, 950), Quaternion((0, 1, 0), math.radians(-90)))])
-part(lathe('bump', rprof([(0, 0), (7, 0), (7, 4), (5.5, 7), (0, 7.6)], 1.5), 18), 'lidBumper', 'rubber', 'rim', 'Lid bumper', inst=[I((x, y, 985.6)) for x, y in ((772, 330), (772, 520), (505, 1048), (212, 1920), (-300, 2662))])
+part(lathe('pt', [*rprof([(0, ARM - 34), (10.8, ARM - 34), (11.2, ARM - 31), (11.2, ARM - 14), (9.4, ARM - 11), (8.9, ARM - 2)], .8), *[(TIP * math.cos(a), ARM + TIP * math.sin(a)) for a in np.linspace(.12, math.pi / 2, 9)]], 32), 'lidPropTip', 'brass', 'prop', 'Prop ferrule', grain='z')
+part(join('pc', [extrude('a', rrect(-27, -13, 27, 13, 12.9), 2.9, .5, 2, 'xy', -1.15), lathe('b', rprof([(9.8, -2.2), (13.4, -2.2), (13.4, -9.4), (12.2, -10.6), (10.9, -10.6), (9.8, -9.0), (9.8, -2.2)], .8), 32)]), 'lidPropCup', 'brass', 'lid', 'Prop cup', inst=[I((CUPX, PF.y, LB))], sharp=32)
+def bracket_():
+    u, v = tg, Vector((0, 0, 1)); s = 23 / -pa.dot(wn_) if pa.dot(wn_) < 0 else 23 / pa.dot(wn_); inn = pa if pa.dot(wn_) > 0 else -pa; root = PF - inn * s; end = PF - inn * 8.3; rings = []      # inn: the pin's axis, pointing into the case
+    for t in np.linspace(0, 1, 12):
+        c = root.lerp(end, t); m_ = (wn_ * (1 - t) + inn * t).normalized(); a = m_.cross(v).normalized(); b = a.cross(m_); r = 14.0 + 7 * (1 - t) ** 4; rings.append(np.array([tuple(c + (a * math.cos(q) + b * math.sin(q)) * r) for q in np.linspace(0, 2 * math.pi, 36, endpoint=False)]))
+    Mp = Matrix((( *u, 0), (*v, 0), (*wn_, 0), (0, 0, 0, 1))).transposed(); Mp.translation = root + wn_ * 1.1; pl = xform(extrude('a', rrect(-27, -24, 27, 21, 5), 4.4, .8, 3, 'xy'), Mp)
+    Mb = inn.to_track_quat('Z', 'Y').to_matrix().to_4x4(); Mb.translation = PF; bolt = boolean(lathe('b', [(0, -14), (4.6, -14), (4.6, 8.3), *rprof([(10.4, 8.3), (10.4, 10.2), (8.6, 13.0), (0, 13.6)], 1.6, 4)], 36), [box('c', (30, 2.0, 5), (0, 0, 14.0))])
+    return join('pf', [loft('h', rings), pl, xform(bolt, Mb)]), Mp
+o, PM = bracket_(); part(o, 'lidPropFoot', 'brass', 'propFoot', 'Prop bracket', sharp=34)
+p12 = p10 + (p24 - p10) * 22 / 34; mid = lambda y, sd: min((p for p in p12 if p[0] * sd > 0), key=lambda p: abs(p[1] - y)); BUMP = [mid(y, 1) for y in (330, 540, 1048, 1920)] + [min(p12, key=lambda p: abs(p[0] + 300) + (p[1] < 2400) * 1e4)]
+part(lathe('bump', rprof([(0, -1), (6.6, -1), (6.6, .7), (5.4, 1.46), (0, 1.46)], .35), 24), 'lidBumper', 'rubber', 'rim', 'Lid bumper', inst=[I((*p, 986)) for p in BUMP])
+RIG = dict(hinge=[HX, HZ], open=38, under=LB - HZ, foot=list(PF), up=list(up_), stow=list(st_), arm=ARM, tip=TIP, flap=[FY, FZ], desk=dict(pin=list(DK), leg=list(LP), fold=LEAN + LA))
 
 # legs ------------------------------------------------------------------------------------------------
 def leg():
@@ -122,7 +150,7 @@ part(wh, 'casterWheel', 'brass', 'caster', 'Double wheel', inst=[I(Vector((x, y,
 
 # lyre ------------------------------------------------------------------------------------------------
 LY = 232
-part(box('lt', (330, 128, 26), (0, LY, 608), 5, 3), 'lyreTop', 'lacquer', 'lyre', 'Lyre top block', grain='x')
+part(box('lt', (330, 128, 30.4), (0, LY, 610.2), 5, 3), 'lyreTop', 'lacquer', 'lyre', 'Lyre top block', grain='x')
 def lyre_arm(sx):
     c = np.vstack([bez((62, 595), (70, 560), (150, 520), (150, 430), 40), bez((150, 430), (150, 330), (72, 300), (76, 214), 40)[1:]]); T = np.gradient(c, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; N = np.c_[-T[:, 1], T[:, 0]]
     w = np.interp(np.linspace(0, 1, len(c)), [0, .15, .5, .85, 1], [21, 15, 21, 15, 24])[:, None]; a, b = c + N * w, c - N * w
@@ -139,8 +167,9 @@ def pedal():
     return loft('ped', rings)
 part(pedal(), 'pedal', 'brass', 'pedal', 'Pedal — una corda · sostenuto · sustain', inst=[I((x, LY, 0), k=i) for i, x in enumerate((-72, 0, 72))], sharp=50)
 part(extrude('pc', rrect(-21, 122, 21, 166, 7), 3, .8, 2, 'xz', -(LY - 59)), 'pedalCollar', 'brass', 'lyre', 'Pedal escutcheon', inst=[I((x, 0, 0)) for x in (-72, 0, 72)])
-bA, bB = Vector((0, LY + 40, 196)), Vector((0, LY + 330, 618)); dv = bB - bA
+bA, bB = Vector((0, LY + 40, 196)), Vector((0, LY + 298, 626)); dv = bB - bA; bt = lambda x: bA + Vector((x, 0, 0)) + (dv + Vector((x * .5, 0, 0))).normalized() * dv.length
 part(lathe('lbr', rprof([(0, 0), (9, 0), (9, 14), (6, 20), (6, dv.length - 20), (9, dv.length - 14), (9, dv.length), (0, dv.length)], 2), 18), 'lyreBrace', 'brass', 'lyre', 'Lyre brace', inst=[I(bA + Vector((x, 0, 0)), qdir(dv + Vector((x * .5, 0, 0)))) for x in (-105, 105)])
+part(lathe('bs', rprof([(0, 1), (24, 1), (24, -2.4), (22, -4), (13.5, -5), (11.5, -13), (0, -13)], 1.6), 32), 'braceSocket', 'brass', 'lyre', 'Brace socket', inst=[I((bt(x).x, bt(x).y, 625)) for x in (-105, 105)])
 
 # ===================================================================================================== BELLY
 # soundboard with real crown, grid-cut so it can curve
@@ -176,7 +205,7 @@ for i, s in enumerate(np.linspace(-1010, 1010, 17)):
     rb.append(loft(f'r{i}', rings))
 part(join('ribs', rb), 'ribs', 'spruce', 'ribs', 'Ribs — sugar pine', uvrot=math.radians(38))
 def bridge(nm, line, z0, z1, w, label):
-    c = crom(line[::3] if len(line) > 40 else line[::2], 6); P = np.array(c); T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; N = np.c_[-T[:, 1], T[:, 0]]; m = len(P); s = np.linspace(0, 1, m)
+    k = 3 if len(line) > 40 else 2; c = crom(line[::k] + ([] if (len(line) - 1) % k == 0 else [line[-1]]), 6); P = np.array(c); T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; N = np.c_[-T[:, 1], T[:, 0]]; m = len(P); s = np.linspace(0, 1, m)
     ends = np.array([ss(0, .035, min(t, 1 - t)) for t in s]); body, capl = [], []
     for p, n, e in zip(P, N, ends):
         zb = z0 + crown(*p); zt = zb + (z1 - 9 - zb) * (.35 + .65 * e); ww = w / 2
@@ -284,7 +313,7 @@ part(rel(lathe('cap', rprof([(1.9, 54), (1.9, 66), (4.8, 66), (5, 67), (5, 78.6)
 bc = lambda o: rel(rot(o, -11, 'X', (0, 513, 88)))
 part(bc(box('bcw', (10.4, 7, 24), (0, 517.4, 89), 1.4, 3)), 'backcheckWood', 'maple', 'backcheck', 'Backcheck', inst=keyI(), grain='x')
 part(bc(extrude('bcf', [(510.4, 78), (510.0, 96), (511.4, 101.6), (515, 103.4), (521.6, 102.6), (521.8, 101.2), (515.4, 101.2), (513.9, 99), (513.9, 78)], 9.8, .5, 2, 'yz')), 'backcheckLeather', 'leather', 'backcheck', 'Backcheck leather', inst=keyI())
-part(rel(tube('bcw', [(0, 528, 50), (0, 526, 66), (0, 521.5, 80)], 1.1, 8)), 'backcheckWire', 'steel', 'backcheck', 'Backcheck wire', inst=keyI())
+part(rel(tube('bcw', [(0, 528, 50), (0, 526.6, 62), (0, 520.5, 71), (0, 515.6, 77), (0, 516.6, 88)], 1.1, 8)), 'backcheckWire', 'steel', 'backcheck', 'Backcheck wire', inst=keyI())
 part(rel(box('kef', (12, 22, 3), (0, 543, 63), .9)), 'keyEndFelt', 'feltGreen', 'keys', 'Key-end felt', inst=keyI())
 ld = []     # leads fill their hole: centred in the stick at that point and 0.4 mm proud of both cheeks
 for n in range(1, 89):
@@ -315,7 +344,7 @@ part(at(W, extrude('wh', [(404.2, 85.2), (404.4, 82.6), (406, 81.8), (419, 81.8)
 part(at(W, extrude('wf', [(462, 88.2), (484, 88.2), (484, 92), (478.5, 99), *arc(472, 98.6, 6, 10, 170, 6), (465, 94)], 4.4, .4, 1)), 'wippenFlange', 'maple', 'rails', 'Wippen flange', inst=wI(W))
 jk = [(383.4, 93), *arc(388, 96, 5.6, 215, 330, 6), (393.6, 102), (396.6, 124), (396.0, 127.6), (391.4, 128), (390.2, 125), (387.4, 108), (383, 104.8), (360, 107.2), (354.6, 106), (354, 102.4), (357, 100.8), (376, 98.6)]
 part(at(J, extrude('jk', jk, 6.0, .5, 2)), 'jack', 'maple', 'jack', 'Jack', inst=wI(J), sharp=32)
-part(at(J, lathe('jb', rprof([(0, -3.2), (3.4, -3.2), (3.4, 3.2), (0, 3.2)], .5), 14, 'y', (0, 384, 0))), 'jackButton', 'feltRed', 'jack', '', inst=[dict(d, l=[0, 0, .0175 + .096]) for d in wI(J)]) 
+part(at(J, lathe('jb', rprof([(0, -3.2), (3.4, -3.2), (3.4, 4.6), (0, 4.6)], .5), 14, 'y', (0, 384, 0))), 'jackButton', 'feltRed', 'jack', '', inst=[dict(d, l=[0, 0, .0175 + .096]) for d in wI(J)]) 
 rl = extrude('rl', [rrect(-46, -5.1, 40, 5.1, 2.4, 4), rrect(-38, -3.4, -29, 3.4, .8, 2)[::-1], rrect(-7, -2.4, 7, 2.4, .8, 2)[::-1]], 6.4, .6, 2, 'xy'); rl = xform(rl, Matrix(((0, 1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))); weld(rl); rot(rl, -12.0, 'X')
 part(rl, 'repLever', 'maple', 'repLever', 'Repetition lever', inst=wI(RP), sharp=32)
 part(move(rot(box('rlb', (9.0, 17, 1.3), (0, -36, 3.7), .5), -12, 'X'), (0, 0, 0)), 'repLeather', 'leather', 'repLever', 'Lever leather', inst=wI(RP))
@@ -376,17 +405,25 @@ part(gr, 'damperGuide', 'walnutLam', 'damperAction', 'Damper guide rail', grain=
 part(lathe('db', rprof([(1.1, -2), (2.15, -2), (2.15, 8), (1.1, 8)], .2), 10), 'damperBushing', 'feltRed', 'damperAction', '', inst=[I((dpos[n][0][0] + dpos[n][1], D0, H(168))) for n in DN if dpos[n][0][0] < 320])
 
 # loose screws of the case ------------------------------------------------------------------------------
-cs = screw('cs', 5.2, 3.0, 2.2, 24, 'csk', 1.4); sI = []
+cs = screw('cs', 5.2, 3.0, 2.2, 24, 'csk', 1.4); sI, lI, fI = [], [], []; west = Quaternion((0, 1, 0), math.radians(-90)); k3 = lambda s: (s, s, s)
 for y in HY:
-    for dy in (-22, 0, 22):
-        sI.append(I((-789 - 2.2, y + dy, 962), Quaternion((0, 1, 0), math.radians(-90)) @ qz(R() * 180)))
+    for dy in (-27, 0, 27): sI.append(I((HX + .48, y + dy, 967), west, k3(.72))); lI.append(I((HX + .48, y + dy, HZ + 9.4), west, k3(.56)))
+for dx in (-20, 20): lI.append(I((CUPX + dx, PF.y, LB - 2.62), qx(180), k3(.56)))
+for x in np.linspace(-764, 774, 17): lI.append(I((x, FY + .18, FZ - 8.0), qx(90), k3(.36))); fI.append(I((x, FY - .18, FZ - 8.0), qx(-90), k3(.36)))
+for a, b in ((-20.5, -17.5), (20.5, -17.5), (-20.5, 14.5), (20.5, 14.5)): sI.append(I(PM @ Vector((a, b, 2.22)), PM.to_quaternion(), k3(.62)))
+for (x, y, z_), sx in zip(RUN, (-1, 1)):
+    for dy in (-98, 0, 98): sI.append(I((x - sx * 9.02, y + dy, z_), Quaternion((0, 1, 0), math.radians(-90 * sx)), k3(.72)))
 for sx in (-1, 1):
-    for x, y in ((sx * 640 - 76, 60), (sx * 640 + 76, 60), (sx * 640 - 76, 196), (sx * 640 + 76, 196)): sI.append(I((x, y, 619.6), qx(180) @ qz(R() * 180)))
-for x, y in ((-428, 2262), (-276, 2262), (-428, 2398), (-276, 2398)): sI.append(I((x, y, 619.6), qx(180) @ qz(R() * 180)))
-for x in np.linspace(-672, 672, 24): sI.append(I((x, 188.0, 912.3), qz(R() * 180), (.42,) * 3))
+    for x, y in ((sx * 640 - 76, 60), (sx * 640 + 76, 60), (sx * 640 - 76, 196), (sx * 640 + 76, 196)): sI.append(I((x, y, 619.6), qx(180)))
+for x, y in ((-428, 2262), (-276, 2262), (-428, 2398), (-276, 2398)): sI.append(I((x, y, 619.6), qx(180)))
+for x in np.linspace(-672, 672, 24): sI.append(I((x, 188.0, 912.3), None, (.42,) * 3))
 for x in (-72, 0, 72):
-    for dx, dz in ((-16, 127), (16, 127), (-16, 161), (16, 161)): sI.append(I((x + dx, LY - 60.4, dz), qx(90) @ qz(R() * 180), (.45,) * 3))
+    for dx, dz in ((-16, 127), (16, 127), (-16, 161), (16, 161)): sI.append(I((x + dx, LY - 60.4, dz), qx(90), (.45,) * 3))
 part(cs, 'caseScrew', 'brass', 'caseScrew', 'Countersunk screw — slotted brass', grain='z', inst=sI, sharp=32)
+part(screw('ls', 5.2, 3.0, 2.2, 24, 'csk', 1.4), 'lidScrew', 'brass', 'lid', 'Countersunk screw — slotted brass', grain='z', inst=lI, sharp=32); part(screw('fs', 5.2, 3.0, 2.2, 24, 'csk', 1.4), 'flapScrew', 'brass', 'lidFlap', 'Countersunk screw — slotted brass', grain='z', inst=fI, sharp=32)
+
+# ===================================================================================================== BENCH
+import bench; bench.build()
 
 # ===================================================================================================== EXPORT
 os.makedirs(f'{ROOT}/.cache/geo', exist_ok=True); tot = 0; tri = 0
@@ -394,7 +431,7 @@ for nme in list(PARTS):
     o = bpy.data.objects[nme]; o.data.calc_loop_triangles(); t = len(o.data.loop_triangles); tri += t; tot += t * len(INST[nme]); PARTS[nme]['headTris'] = sum(1 for lt in o.data.loop_triangles if lt.polygon_index < PARTS[nme]['headFaces']) if PARTS[nme]['headFaces'] else 0; PARTS[nme]['tris'] = t; PARTS[nme]['n'] = len(INST[nme])
 print('UNIQUE TRIS', tri, 'INSTANCED', tot, 'PARTS', len(PARTS), 'INSTANCES', sum(map(len, INST.values())))
 for k, v in sorted(PARTS.items(), key=lambda kv: -kv[1]['tris'] * kv[1]['n'])[:22]: print(f"{k:22s} {v['tris']:7d} x {v['n']:4d} = {v['tris'] * v['n']}")
-json.dump(dict(parts=PARTS, inst=INST), open(f'{ROOT}/.cache/geo/piano.json', 'w'), separators=(',', ':'))
+json.dump(dict(parts=PARTS, inst=INST, rig=RIG), open(f'{ROOT}/.cache/geo/piano.json', 'w'), separators=(',', ':'))
 bpy.ops.wm.save_as_mainfile(filepath=f'{ROOT}/.cache/geo/piano.blend', compress=False)
 for o in bpy.data.objects: o.select_set(o.name in PARTS)
 bpy.ops.export_scene.gltf(filepath=f'{ROOT}/.cache/geo/piano_raw.glb', export_format='GLB', use_selection=True, export_yup=False, export_apply=False, export_materials='NONE', export_animations=False, export_texcoords=True, export_normals=True, export_tangents=False)

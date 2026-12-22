@@ -3,6 +3,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { MeshoptEncoder } from 'meshoptimizer';
 import fs from 'node:fs';
 await MeshoptEncoder.ready;
+const OUT = process.env.ASSETS ?? 'public/assets';
 const chunks = []; let off = 0;
 const push = (u8, extra) => { const pad = (4 - (u8.length % 4)) % 4; chunks.push(Buffer.from(u8.buffer, u8.byteOffset, u8.length), Buffer.alloc(pad)); const r = { o: off, l: u8.length, ...extra }; off += u8.length + pad; return r; };
 const light = s => { const q = new Uint16Array(s.length); for (let i = 0; i < s.length; i++) q[i] = Math.min(2047, Math.round(s[i] * 2047)); return new Uint8Array(q.buffer); };        // eleven bits, shifted up again on load
@@ -54,12 +55,12 @@ function write(file, head) { const j = Buffer.from(JSON.stringify(head)), pad = 
     meshes[nm] = encodeMesh(M, { posBits: 16, nrmBits: /lacquer|brass|gold/.test(mat) ? 15 : 12, reorder: !part.headFaces }); tris += meshes[nm].ni / 3;
   }
   const layout = { KB: L.KB, ZS: L.ZS, STRIKE: L.STRIKE, WEB: L.WEB_TOP, ax: L.ax, wx: L.wx, black: L.black, names: L.names, angle: L.angle, breaks: L.breaks, sections: L.SECTIONS, lastDamper: L.LAST_DAMPER, strings: L.strings.map(s => ({ n: s.n, j: s.j, w: s.wound ? 1 : 0, r: s.r, rc: s.rc, L: +s.L.toFixed(1), k: +s.k.toFixed(4), pin: s.pin, f: s.f, h: s.h, b1: s.b1, b2: s.b2, hi: s.hitch })), occ: JSON.parse(fs.readFileSync('.cache/geo/occ.json', 'utf8')) };
-  console.log(Object.keys(meshes).length, 'meshes', tris, 'tris'); write('public/assets/piano.pack', { meshes, parts: J.parts, inst: J.inst, layout });
+  console.log(Object.keys(meshes).length, 'meshes', tris, 'tris'); write(`${OUT}/piano.pack`, { meshes, parts: J.parts, inst: J.inst, layout, rig: J.rig });
 }
 // hall --------------------------------------------------------------------------------------------------------------
 {
   const M = JSON.parse(fs.readFileSync('.cache/geo/hall_raw.json', 'utf8')), b = fs.readFileSync('.cache/geo/hall_raw.bin'), at = (T, [o, n]) => new T(b.buffer.slice(b.byteOffset + o, b.byteOffset + o + n * T.BYTES_PER_ELEMENT)), F = r => at(Float32Array, r), meshes = {};
   for (const m of M.meshes) meshes[m.name] = encodeMesh({ p: F(m.p), n: F(m.n), uv: F(m.uv), aux: at(Uint8Array, m.aux), idx: at(Uint32Array, m.idx), L: m.L.map(l => l.map(F)) }, { posBits: 16, nrmBits: 12 });
   const n = M.floor.n * M.floor.n, floor = { ...M.floor, data: M.floor.data.map(r => push(MeshoptEncoder.encodeVertexBuffer(light(F(r)), n, 8), {})) };
-  write('public/assets/hall.pack', { meshes, floor, maxL: M.maxL, items: M.items, lights: M.lights });
+  write(`${OUT}/hall.pack`, { meshes, floor, maxL: M.maxL, items: M.items, lights: M.lights });
 }

@@ -21,6 +21,6 @@ for c in range(1, 14):
 bad = 0
 for (x, y), l in sorted(hits.items(), key=lambda kv: -len(set(kv[1]))):
     l = np.array(sorted(set(l))); n = np.round(N[l].mean(0), 2); area = len(l) * STEP ** 2 / 2 * 1e4
-    if area < .3 or (x, y) == ('lidProp', 'lidPropCup'): continue      # the prop is posed at run time
+    if area < .3: continue
     bad += 1; print(f'{x:18s} {y:18s} {area:8.2f} cm2  n={n}  at {np.round(np.median(P[l], 0) * 1000, 1)} mm')
 print('coplanar pairs:', bad); sys.exit(1 if bad else 0)

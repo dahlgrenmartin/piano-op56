@@ -1,15 +1,16 @@
 """
 Assembles the hall (bays, sculpture, drapes, exterior) and lights it.
   blender -b .cache/geo/hall.blend -P tools/blender/hall_light.py -- preview golden|evening  <out dir>  [view,view..] [spp] [width]
-  blender -b .cache/geo/hall.blend -P tools/blender/hall_light.py -- bake    golden|evening  <spp>
+  blender -b .cache/geo/hall.blend -P tools/blender/hall_light.py -- bake    golden|evening|cove  <spp>
 The sun is real time in the app, so the golden bake holds sky light and every bounce, but not the direct sun.
+Cove is the third light, in white and by itself: lamps out of sight on the great cornice that wash the vault from below. tools/prep_hall.py tints it and adds its share to the other two.
 """
 import bpy, math, sys, os, json, numpy as np
 from mathutils import Matrix, Vector
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')); A = sys.argv[sys.argv.index('--') + 1:]; MODE, MOOD = A[0], A[1]; PI = math.pi; sc = bpy.context.scene; G = f'{ROOT}/.cache/geo'
 NB = 8; SUN_AZ, SUN_EL = math.radians(61), math.radians(23); SUN = Vector((math.cos(SUN_AZ) * math.cos(SUN_EL), math.sin(SUN_AZ) * math.cos(SUN_EL), math.sin(SUN_EL)))
 # linear albedo of every surface, metal flag for the previews
-ALB = dict(stone=(.70, .635, .53), column=(.74, .68, .585), wall=(.60, .52, .41), gilt=(.83, .56, .22), nero=(.035, .034, .034), rosso=(.30, .13, .075), bronze=(.060, .042, .026), frieze=(.62, .47, .27), relief=(.68, .61, .50), strip=(.70, .56, .34), spandrel=(.66, .59, .48), coffer=(.66, .54, .36), linen=(.80, .75, .66),
+ALB = dict(stone=(.70, .635, .53), column=(.74, .68, .585), wall=(.60, .52, .41), gilt=(.83, .56, .22), nero=(.035, .034, .034), rosso=(.30, .13, .075), bronze=(.060, .042, .026), frieze=(.62, .47, .27), relief=(.68, .61, .50), strip=(.70, .56, .34), spandrel=(.81, .785, .735), stucco=(.86, .835, .785), linen=(.80, .75, .66),
            glass=(1, 1, 1), ext=(.46, .43, .38), extfloor=(.36, .33, .28), marble=(.78, .755, .71), darkbronze=(.075, .052, .034), carpet=(.23, .022, .020), floor=(.34, .30, .255), medal=(.16, .13, .10), velvet=(.27, .022, .026), black=(.012, .012, .012), leather=(.030, .024, .020), crystal=(1, 1, 1), bulb=(.75, .72, .66), flame=(.8, .7, .5), wax=(.78, .72, .60))
 def alb(n): return ALB[n] if n in ALB else ALB[n.split('_')[0]]
 METAL = dict(gilt=.36, bronze=.42, darkbronze=.40)
@@ -54,13 +55,18 @@ if os.path.exists(f'{G}/dressing.blend'):
             o.matrix_world = Matrix.Rotation(a, 4, 'Z') @ Matrix.Translation((p['r'], p.get('y', 0), p.get('z', 0))) @ Matrix.Rotation(math.radians(p.get('turn', 0)), 4, 'Z') @ Matrix.Diagonal((s, s * p.get('flip', 1), s, 1)); parts.append((o, 'item', mt, p['id']))
 # --------------------------------------------------------------------------------- light
 W = bpy.data.worlds.new('w'); sc.world = W; W.use_nodes = True; nt = W.node_tree; bg = nt.nodes['Background']; env = nt.nodes.new('ShaderNodeTexEnvironment'); mp = nt.nodes.new('ShaderNodeMapping'); tc = nt.nodes.new('ShaderNodeTexCoord'); nt.links.new(tc.outputs['Generated'], mp.inputs['Vector']); nt.links.new(mp.outputs['Vector'], env.inputs['Vector']); nt.links.new(env.outputs['Color'], bg.inputs['Color'])
-H = dict(golden=('gothic_manor_01', 134.0, 9.0), evening=('sunset_fairway', 300.0, .30))[MOOD]; env.image = bpy.data.images.load(f'{ROOT}/.cache/dl/hdri/{H[0]}/{H[0]}_8k.hdr'); mp.vector_type = 'POINT'; mp.inputs['Rotation'].default_value = (0, 0, -math.radians(H[1])); bg.inputs['Strength'].default_value = H[2]
+H = dict(golden=('gothic_manor_01', 134.0, 9.0), evening=('sunset_fairway', 300.0, .30), cove=('gothic_manor_01', 134.0, 0.0))[MOOD]; env.image = bpy.data.images.load(f'{ROOT}/.cache/dl/hdri/{H[0]}/{H[0]}_8k.hdr'); mp.vector_type = 'POINT'; mp.inputs['Rotation'].default_value = (0, 0, -math.radians(H[1])); bg.inputs['Strength'].default_value = H[2]
 def lamp(name, typ, loc, energy, col, **kw):
     l = bpy.data.lights.new(name, typ); l.energy = energy; l.color = col; [setattr(l, k, v) for k, v in kw.items()]; o = bpy.data.objects.new(name, l); o.location = loc; sc.collection.objects.link(o); return o
 if MOOD == 'golden':
     s = lamp('sun', 'SUN', (0, 0, 30), 80.0, (1.0, .72, .42), angle=math.radians(.9)); s.rotation_euler = SUN.to_track_quat('Z', 'Y').to_euler()
-else:
+elif MOOD == 'evening':
     for p in PL['lights']: lamp(p['id'], 'POINT', p['pos'], p['w'], (1.0, .68, .40) if 'bulb' in p['id'] else (1.0, .58, .27), shadow_soft_size=p.get('r', .1))
+if MOOD == 'cove' or MODE == 'preview' and '+cove' in A:
+    n = 96                                                                                            # a trough along the ledge, stepping forward over the piers, low enough to stay hidden from every seat on the floor
+    for k in range(n):
+        a = (k + .5) * 2 * PI / n; near = abs((a + PI / NB) % (2 * PI / NB) - PI / NB) < .23; r = 8.62 if near else 9.16; o = lamp('cove', 'AREA', (r * math.cos(a), r * math.sin(a), 9.02), 400 / n, (1, 1, 1), shape='RECTANGLE', size=2 * PI * r / n * .96, size_y=.10, spread=math.radians(150))
+        o.rotation_euler = (Matrix.Rotation(a + PI / 2, 4, 'Z') @ Matrix.Rotation(PI - math.radians(24), 4, 'X')).to_euler()
 for o, _, m, _ in parts:                                                                              # a flame must not shade its own lamp
     if m in ('bulb', 'flame', 'wax'): o.visible_shadow = False
 for k in range(NB):                                                                                   # portals guide sky light through the windows
@@ -69,10 +75,10 @@ for k in range(NB):                                                             
 o = lamp('portal', 'AREA', (0, 0, 19.2), 1, (1, 1, 1), shape='DISK', size=3); o.data.cycles.is_portal = True
 sc.render.engine = 'CYCLES'; cy = sc.cycles; cy.device = 'CPU'; cy.max_bounces = 10; cy.diffuse_bounces = 8; cy.glossy_bounces = 3; cy.transparent_max_bounces = 12; cy.caustics_reflective = cy.caustics_refractive = False; cy.sample_clamp_indirect = 12
 if MODE == 'preview':
-    out = A[2]; sel = A[3].split(',') if len(A) > 3 and A[3] != 'all' else None; spp = int(A[4]) if len(A) > 4 else 48; w = int(A[5]) if len(A) > 5 else 960; cy.samples = spp; cy.use_denoising = True; sc.render.resolution_x = w; sc.render.resolution_y = int(w * 9 / 16); sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = -2.1 if MOOD == 'golden' else -.6
+    out = os.path.abspath(A[2]); sel = A[3].split(',') if len(A) > 3 and A[3] != 'all' else None; spp = int(A[4]) if len(A) > 4 else 48; w = int(A[5]) if len(A) > 5 else 960; cy.samples = spp; cy.use_denoising = True; sc.render.resolution_x = w; sc.render.resolution_y = int(w * 9 / 16); sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = float(A[6]) if len(A) > 6 else -2.1 if MOOD == 'golden' else -.6
     b = bpy.data.meshes.new('stand'); bpy.ops.mesh.primitive_cube_add(size=1); q = bpy.context.object; q.scale = (.75, 1.35, .17); q.location = (0, .13, .80); q.data.materials.append(mat('black')); bpy.data.materials['m_black'].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .04
     # world (x, y up, z) -> hall (x, -z, y)
-    V = dict(look=((3.44, 1.78, 4.42), (0, .8, 0), 33), ref=((0, .95, 7.2), (0, 3.6, -8), 72), hall=((4.5, 1.7, 5.2), (-1.5, 3, -3), 60), up=((2.0, 1.4, 3.0), (-3, 9, -6), 70), window=((1.5, 1.6, -3.5), (3.83, 3.2, -9.2), 60), cap=((-1.5, 3.2, -4.0), (-6.4, 7.6, -6.4), 32), statue=((1.6, 1.7, -3.0), (0, 2.0, -8.2), 42), side=((-3.6, 1.2, 3.2), (6, 2.6, -3.5), 60), film=((6.2, 1.25, 3.9), (-.5, 3, -.3), 60), low=((3.2, .5, 5.0), (-1.0, 2.6, -5.0), 58), back=((-1.2, 2.2, -2.6), (2.5, 2.6, 8), 65))
+    V = dict(look=((3.44, 1.78, 4.42), (0, .8, 0), 33), ref=((0, .95, 7.2), (0, 3.6, -8), 72), hall=((4.5, 1.7, 5.2), (-1.5, 3, -3), 60), up=((2.0, 1.4, 3.0), (-3, 9, -6), 70), rim=((1.0, 1.6, 3.0), (-4.5, 12.4, -5.2), 36), arch=((0, 1.6, 4), (3.6, 11.6, -8.9), 16), dome=((2, 1.5, 5), (-2, 16, -4), 34), zenith=((.8, 1.2, 2.2), (0, 16, 0), 52), crown=((1.0, 1.6, 3.0), (-3.55, 8.9, -7.9), 11), bracket=((1.0, 1.6, 3.0), (-3.75, 8.62, -7.9), 3.6), wreath=((2, 1.5, 5), (-.6, 17.5, -1.6), 13), console=((1.0, 1.6, 3.0), (-3.35, 12.8, -8.1), 9), window=((1.5, 1.6, -3.5), (3.83, 3.2, -9.2), 60), cap=((-1.5, 3.2, -4.0), (-6.4, 7.6, -6.4), 32), statue=((1.6, 1.7, -3.0), (0, 2.0, -8.2), 42), side=((-3.6, 1.2, 3.2), (6, 2.6, -3.5), 60), film=((6.2, 1.25, 3.9), (-.5, 3, -.3), 60), low=((3.2, .5, 5.0), (-1.0, 2.6, -5.0), 58), back=((-1.2, 2.2, -2.6), (2.5, 2.6, 8), 65))
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.clip_end = 200; cam.data.sensor_fit = 'VERTICAL'
     for n, (p, t, f) in V.items():
         if sel and n not in sel: continue

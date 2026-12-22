@@ -1,6 +1,10 @@
 # Opus 56
 
-A concert grand, modelled from the marble hall it stands in down to the last screw, rendered in real time with three.js. It opens with a 78-second film in the manner of a title sequence, then hands you the instrument.
+A concert grand, modelled from the marble hall it stands in down to the last screw, rendered in real time with three.js. It opens with a 78-second product film, then hands you the instrument.
+
+**[See it in your browser](https://dahlgrenmartin.github.io/piano-op56/)** (about 65 MB; made for a desktop with a real graphics card)
+
+![The Opus 56 with its lid open, standing on an inlaid marble floor in the hall](docs/opus56.jpg)
 
 ```
 npm install
@@ -15,9 +19,9 @@ Needs WebGL 2 and a reasonably modern GPU. The renderer steps down through four 
 
 | Mode | |
 |---|---|
-| **Film** | Eight shots cut to an original score. Every frame is live geometry. Esc skips. |
+| **Film** | Nineteen shots on ten focal lengths, from 21 to 135 mm, cut to an original score. Every frame is live geometry. Esc skips. |
 | **Look around** | Drag, scroll or pinch. Click a part to see it up close. The keys on the piano work. |
-| **Take apart** | Drag along the keyboard strip to pull 6,242 parts into layers. Click any part or label. |
+| **Take apart** | Drag along the keyboard strip to pull 6,155 parts into layers. Click any part or label. |
 | **One note** | One key and everything it moves, at real speed, 20× or 200× slower, or by hand with the slider. |
 | **Play** | Mouse, touch, computer keys (A to L and the row above), or a MIDI keyboard. Four self-playing pieces. |
 
@@ -32,30 +36,46 @@ src/core     renderer: materials, shared GLSL, frame pipeline, lighting moods
 src/piano    parts, action mechanism, explode choreography, strings
 src/hall     rotunda, floor, dust
 src/audio    sampler, hall reverb, film score, player
-src/film     director, robot arm
+src/film     director: shots, lenses, focus
 src/ui       interface, camera rig, part descriptions
 tools        everything that generates public/assets (Python + headless Blender)
 ```
 
-The generated assets live in `public/assets`, so the tools are only needed to change the model. They write intermediates to `.cache/`:
+The generated assets live in `public/assets`, so the tools are only needed to change the model. They write intermediates to `.cache/`; set `ASSETS` to build the packs somewhere else.
 
 ```
 python tools/fetch.py                                # scans, HDRIs, furniture, sculpture (public domain and CC0)
 python tools/export_layout.py                        # string scale and key layout
+
+# the instrument (blender = blender -b --factory-startup)
 python tools/plate/plate_sdf.py                      # cast-iron plate as a signed distance field
-blender -b --factory-startup -P tools/blender/piano.py
-blender -b --factory-startup -P tools/blender/uv_atlas.py
-blender -b --factory-startup -P tools/blender/tiles.py
+blender -P tools/blender/piano.py                    # every part, and tools/blender/bench.py
+blender -P tools/blender/uv_atlas.py
+blender -P tools/blender/tiles.py
 python tools/textures/painter.py                     # Substance 3D Painter 12, started with --enable-remote-scripting
-blender -b --factory-startup -P tools/blender/plate_pass.py && python tools/textures/plate_mask.py
-blender -b --factory-startup -P tools/blender/occlusion.py
-# the hall: run ornament, statues, drapes, hall and dressing (tools/blender/*.py) the same way, then
-blender -b .cache/geo/hall.blend -P tools/blender/hall_light.py -- bake golden 256     # samples; once more with evening
-blender -b .cache/geo/hall.blend -P tools/blender/hall_export.py
-python tools/textures/pack.py && python tools/prep_hall.py && python tools/midi.py      # MIDI files from Mutopia go in .cache/midi
+blender -P tools/blender/plate_pass.py && python tools/textures/plate_mask.py
+blender -P tools/blender/occlusion.py
+
+# the hall
+python tools/ornament.py                             # carved plaster as one height field
+blender -P tools/blender/statues.py                  # then drapes.py, hall.py and dressing.py the same way
+blender .cache/geo/hall.blend -P tools/blender/hall_light.py -- bake golden 128     # samples; again with evening and cove
+blender .cache/geo/hall.blend -P tools/blender/hall_export.py
+python tools/prep_hall.py                            # mixes the three bakes; retuning the vault needs only this and the last step
+
+python tools/textures/pack.py && python tools/midi.py      # MIDI files from Mutopia go in .cache/midi
 node tools/build-assets.mjs                          # quantise + meshopt into two packs
-python tools/check_coplanar.py                       # proves that no two parts share a surface (z-fighting)
 ```
+
+Three checks catch what the eye notices late:
+
+```
+python tools/check_coplanar.py                       # no two parts share a surface (z-fighting)
+blender -P tools/blender/contact.py                  # every part is fastened to its neighbour
+python tools/check_uv.py                             # no texture is smeared
+```
+
+Every push to `main` is built and published to GitHub Pages by `.github/workflows/pages.yml`.
 
 ## Credits
 
@@ -67,4 +87,4 @@ python tools/check_coplanar.py                       # proves that no two parts 
 - Wear, dust and fingerprint maps: made in Substance 3D Painter.
 - Typefaces: Italiana and Jost in the interface, Cinzel and Bodoni Moda on the instrument, all SIL Open Font License. Licence texts sit next to the font files.
 
-The maker "Opus 56" is fictional. The film is a homage to the *Westworld* title sequence; it uses none of its footage, models or music.
+The maker "Opus 56" is fictional. The hall is in the spirit of Unity's *Enemies* demo and uses none of its assets.

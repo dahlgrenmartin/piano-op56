@@ -33,11 +33,11 @@ const felt = (n: number, dustK: number, extra = '') => /* glsl */`{ plane(vLoc, 
 
 // Piano lacquer: polishing swirls, a wiped haze, prints where hands go, dust that settles and collects, soft worn arrises. Ivory and walnut finishes share every layer.
 const LACQ = /* glsl */`{
-  float wn_ = 0.; { float fd = dot(P, uFinP.xyz) + uFinP.w + (vnoise(P * 22.) - .5) * .05, fk = fd > 0. ? uFin.x : uFin.y; if (fk > .5) { if (fk < 1.5) c = vec3(.60, .575, .52); else {
+  float wn_ = gFin.z; vec2 dx_ = dFdx(uvm), dy_ = dFdy(uvm); vec3 px_ = dFdx(P), py_ = dFdy(P); if (gFin.x < .9995) { vec3 c_ = c * gFin.x + vec3(.60, .575, .52) * (gFin.y + gFin.w); if (wn_ > .0005) {
     // black walnut: chocolate heartwood, dark growth streaks that wander along the grain, and a light that moves inside the wood as one walks past
-    float q0 = vnoise(vec3(uvm * vec2(.8, 2.1), 3.)), q1 = vnoise(vec3(uvm.x * .7 + q0 * .8, uvm.y * 15. + q0 * 7., 7.)), q2 = vnoise(vec3(uvm.x * 1.9, uvm.y * 47. + q0 * 16., 5.)); vec3 u = vec3(uvm * vec2(1.05, 1.45) + vec2(0., q0 * .05), 2.), w_ = texture(uW, u).rgb; vec2 g_ = texture(uV, u).rg * 2. - 1.;
-    c = w_ * mix(vec3(.31, .355, .47), vec3(.84, .93, 1.12), smoothstep(.22, .74, q1 * .72 + q2 * .28));
-    vec2 dx_ = dFdx(uvm), dy_ = dFdy(uvm); vec3 T_ = normalize(dFdx(P) * dy_.y - dFdy(P) * dx_.y + 1e-9), B_ = normalize(dFdy(P) * dx_.x - dFdx(P) * dy_.x + 1e-9), v_ = normalize(cameraPosition - vWP); v_ = vec3(v_.x, -v_.z, v_.y); c *= clamp(1. + 1.5 * dot(g_ * vec2(1.6, 1.), vec2(dot(v_, T_), dot(v_, B_))) + .30 * (q0 - .5) * dot(v_, T_) * 2., .62, 1.55); wn_ = 1.; } } totalEmissiveRadiance += exp(-abs(fd) * 80.) * uFin.z * vec3(1., .93, .82) * .9; }
+    float q0 = vnoise(vec3(uvm * vec2(.8, 2.1), 3.)), q1 = vnoise(vec3(uvm.x * .7 + q0 * .8, uvm.y * 15. + q0 * 7., 7.)), q2 = vnoise(vec3(uvm.x * 1.9, uvm.y * 47. + q0 * 16., 5.)); vec2 k_ = vec2(1.05, 1.45); vec3 u = vec3(uvm * k_ + vec2(0., q0 * .05), 2.), w_ = textureGrad(uW, u, dx_ * k_, dy_ * k_).rgb; vec2 g_ = textureGrad(uV, u, dx_ * k_, dy_ * k_).rg * 2. - 1.;
+    w_ *= mix(vec3(.31, .355, .47), vec3(.84, .93, 1.12), smoothstep(.22, .74, q1 * .72 + q2 * .28));
+    vec3 T_ = normalize(px_ * dy_.y - py_ * dx_.y + 1e-9), B_ = normalize(py_ * dx_.x - px_ * dy_.x + 1e-9), v_ = normalize(cameraPosition - vWP); v_ = vec3(v_.x, -v_.z, v_.y); c_ += wn_ * w_ * clamp(1. + 1.5 * dot(g_ * vec2(1.6, 1.), vec2(dot(v_, T_), dot(v_, B_))) + .30 * (q0 - .5) * dot(v_, T_) * 2., .62, 1.55); } c = c_; }
   vec3 a = gr(0., uvm * 1.9), b = gr(1., uvm.yx * 1.3 + .31), d = gr(2., uvm * .83 + .53), e = gr(0., uvm.yx * .71 + .17); float body = lumi(c);
   float hand = smoothstep(.66, .10, P.y) * smoothstep(.56, .68, P.z) + smoothstep(.55, .40, P.y) * smoothstep(1.02, 1.2, P.z), shoe = smoothstep(.22, .05, P.z);
   r += b.b * .034 + d.b * .030 * (.35 + .65 * hand) + a.r * (.028 + .080 * hand) + a.g * (.028 + .10 * shoe) + b.r * .016;
@@ -84,6 +84,11 @@ const SPECS: Record<string, Spec> = {
   feltGreen: { color: [.026, .135, .070], rough: 1, sheen: [.06, .19, .11], sheenRough: .48, code: felt(1.0, .5) },
   feltBlue: { color: [.095, .062, .215], rough: 1, sheen: [.13, .10, .24], sheenRough: .48, code: felt(1.0, .4) },
   leather: { color: [.50, .335, .19], rough: .80, sheen: [.16, .12, .08], sheenRough: .6, code: /* glsl */`{ plane(vLoc, vLN); vec3 a = tS(1., 21.), b = tS(4., 13.), q = tG(1., 5.); normal = bend(normal, a.rg * .8 + b.rg * .4, TX, TY); c *= .66 + .62 * a.b; c = mix(c, c * vec3(.62, .54, .46), smoothstep(.3, .9, q.r) * .5); c *= mix(.55, 1., wA); r += (b.b - .5) * .2; float kn = smoothstep(-.0105, -.0140, vLoc.z) * step(vLoc.z, -.004); c = mix(c, vec3(.055, .052, .050), kn * .72 * smoothstep(.1, .6, q.r + a.b * .5)); r = mix(r, .42, kn * .6); }` },
+  // full-grain aniline leather, ox-blood: pebbled, darkest where it is tucked in, polished and a shade lighter where people have sat
+  hide: { color: [.060, .0098, .0074], rough: .37, code: /* glsl */`{ TU = uvm + h22(vec2(vInst, 3.7)) * 3.; TX = dFdx(uvm); TY = dFdy(uvm); vec3 g = tS(4., 9.), g2 = tS(4., 3.7), a = tG(0., 3.1), b = tG(1., 1.7), d = tG(2., 4.3); float deep = 1. - smoothstep(.22, .90, wA), peb = g.b * .6 + g2.b * .4;
+    normal = bend(normal, (g.rg * .62 + g2.rg * .34) * (1. - deep * .5), TX, TY); c *= .74 + .50 * peb; c = mix(c, c * vec3(1.42, 1.16, 1.02), smoothstep(.30, .90, b.r) * .42); c = mix(c, c * vec3(.62, .52, .50), smoothstep(.35, .95, d.b) * .35);
+    float rub = up * smoothstep(.86, 1., wA) * smoothstep(.22, .75, d.b * .5 + b.r * .55); c = mix(c, c * vec3(1.62, 1.42, 1.28) + vec3(.010, .0038, .0022), rub * .55); r = mix(r, r * .70, rub * .8);
+    c = mix(c, vec3(.0105, .0036, .0032), deep * .86); r += deep * .20 - (peb - .5) * .12 + a.r * .07 + b.g * .09; float s = a.g * (.4 + .6 * up); c += vec3(.030, .011, .008) * s * .7; r += s * .10; float du = up * uDust * (smoothstep(.45, 1., a.b) * .30 + deep * .30); c = mix(c, vec3(.27, .235, .20), du * .10); r = mix(r, .8, du * .35); }` },
   ivory: { color: [.80, .755, .655], rough: .145, ior: 1.54, code: IVORY, defines: ['TRACE_FLOOR'] },
   ebony: { color: [.0165, .0140, .0122], rough: .30, code: EBONY },
   rubber: { color: [.024, .023, .022], rough: .66, code: /* glsl */`{ plane(vLoc, vLN); vec3 a = tG(0., 9.), b = tG(1., 5.); c = mix(c, vec3(.16, .15, .135), smoothstep(.3, .9, a.b) * .4 * uDust + (1. - wA) * .25); r += b.g * .2 - wE * .15; c += wE * .012; }` },
@@ -91,18 +96,15 @@ const SPECS: Record<string, Spec> = {
   lead: { color: [.26, .262, .27], metal: 1, rough: .50, code: metal(15, 1.1, .8, 'vec3(.70, .70, .72)', .7, 'vec3 s = tS(2., 24.); normal = bend(normal, s.rg * .4, TX, TY); c = mix(c, vec3(.33, .33, .32), smoothstep(.4, .9, s.b) * .3); m *= .9;') },
   copperDark: { color: [.62, .37, .235], metal: 1, rough: .26, code: metal(25, .8, .6, TARN, .8) }, bronze: { color: [.80, .49, .255], metal: 1, rough: .20, code: metal(21, .6, .4, TARN, .6) },
   paper: { color: [.74, .66, .49], rough: .92, code: '{ plane(vLoc, vLN); vec3 a = tS(9., 18.), q = tG(1., 9.); c *= .84 + .25 * a.b; c = mix(c, c * vec3(.80, .68, .52), smoothstep(.3, .9, q.r) * .5 + (1. - wA) * .4); normal = bend(normal, a.rg * .4, TX, TY); }' },
-  armWhite: { color: [.74, .725, .69], rough: .20, ior: 1.5, defines: ['NO_MASK'], code: '{ plane(vLoc, vLN); vec3 a = tG(0., 5.), b = tG(1., 2.), d = tG(2., 7.); r += a.r * .10 + b.b * .08 + a.g * .15; c *= 1. - a.g * .12; c = mix(c, c * vec3(.90, .86, .78), smoothstep(.4, .9, b.r) * .4); float ch = smoothstep(.80, .97, d.g); c = mix(c, vec3(.10, .10, .105), ch * .8); r += ch * .2; }' },
-  armDark: { color: [.020, .0195, .0195], rough: .36, defines: ['NO_MASK'], code: '{ plane(vLoc, vLN); vec3 a = tG(0., 9.), b = tG(1., 5.); r += a.r * .12 + b.g * .12; c += a.g * .02; }' },
-  armSteel: { color: [.68, .67, .655], metal: 1, rough: .17, defines: ['NO_MASK'], code: metal(14, 1, .2, RUST, .4) },
   copper: { color: [.86, .475, .305], metal: 1, rough: .25, defines: ['NO_MASK'] }, wire: { color: [.76, .75, .73], metal: 1, rough: .20, defines: ['NO_MASK'] },
 };
 export const materialNames = Object.keys(SPECS);
-export const UD = { uDust: { value: 1 }, uFin: { value: new THREE.Vector3(0, 0, 0) }, uFinP: { value: new THREE.Vector4(0, 1, 0, 10) }, uMask: { value: null as THREE.Texture | null }, uPlateM: { value: null as THREE.Texture | null }, uW: { value: null as THREE.Texture | null }, uV: { value: null as THREE.Texture | null }, uNum: { value: null as THREE.Texture | null }, uPins: { value: null as THREE.Texture | null } };
+export const UD = { uDust: { value: 1 }, uFin: { value: new THREE.Vector4(0, 0, 0, 0) }, uFront: { value: new THREE.Vector3(-9, -9, -9) }, uMask: { value: null as THREE.Texture | null }, uPlateM: { value: null as THREE.Texture | null }, uW: { value: null as THREE.Texture | null }, uV: { value: null as THREE.Texture | null }, uNum: { value: null as THREE.Texture | null }, uPins: { value: null as THREE.Texture | null } };
 
 const HEAD = /* glsl */`
 layout(location = 1) out highp vec4 gA; layout(location = 2) out highp vec4 gB;
 varying vec3 vPiano, vOff, vWN, vWP, vLoc, vLN; varying float vInst; varying vec2 vUvm, vUv1;
-uniform samplerCube uEnvA, uEnvB, uEnvL; uniform float uDust; uniform vec3 uFin; uniform vec4 uFinP;
+uniform samplerCube uEnvA, uEnvB, uEnvL; uniform float uDust; uniform vec4 uFin; uniform vec3 uFront;
 ${SCENE}
 ${GRUNGE}
 #if !defined(NO_MASK) && !defined(PLATE) && !defined(STAMP)
@@ -125,14 +127,17 @@ ${FLOOR_PATTERN}
 ${FLOOR_LITE}
 #endif
 #ifdef LID_MIRROR
-uniform sampler2D tLid; uniform mat4 uLidM; uniform vec4 uLidP;
+uniform sampler2D tLid; uniform mat4 uLidM; uniform vec4 uLidP; uniform vec2 uLidK;
 #endif
 #ifdef POLISH
 #define CARD uCardP
 #else
 #define CARD uCard
 #endif
-float gLid = 0., visN = 1., gPorc = 0.; vec4 occV = vec4(1., 0., 0., 0.); vec3 wPos;
+float gLid = 0., visN = 1., gWave = 0.; vec4 occV = vec4(1., 0., 0., 0.), gFin = vec4(1., 0., 0., 0.); vec3 wPos;
+/** shares of ebony, ivory, walnut and the bare unfinished state at a point: each front lays its finish over what was there, and pushes a low wave of wet varnish before it */
+void finishAt(vec3 P){ vec3 w = vec3(0.); if (uFront.x > -1.) { vec3 d = uFront - dot(P, vec3(.05, .99, .09)) - (vnoise(P * 3.7) - .5) * .15 - (vnoise(P * 17.) - .5) * .016; w = smoothstep(-.016, .016, d); d *= 26.; d *= exp(-d * d); gWave = d.x + d.y + d.z; }
+  vec3 k = 1. - w; vec4 l = vec4(k.x * k.y * k.z, w.x * k.y * k.z, w.y * k.z, w.z); gFin = vec4(dot(l, vec4(equal(uFin, vec4(0.)))), dot(l, vec4(equal(uFin, vec4(1.)))), dot(l, vec4(equal(uFin, vec4(2.)))), dot(l, vec4(equal(uFin, vec4(3.))))); }
 `;
 const ENVF = /* glsl */`
 vec3 envH(vec3 d, float l){ return textureLod(uEnvA, d, l).rgb * uEnvW.x + textureLod(uEnvB, d, l).rgb * uEnvW.y; }
@@ -152,7 +157,7 @@ vec3 floorRad(vec3 h, float fw, vec3 d){ vec2 p = vec2(h.x, -h.z); float kind, j
 vec3 getIBLRadiance(const in vec3 viewDir, const in vec3 normal, const in float roughness){
   vec3 e = vec3(0.), eL = vec3(0.), r = reflect(-viewDir, normal); float kL = 0.; r = normalize(mix(r, normal, pow4(roughness))); r = transformDirectionByInverseViewMatrix(r, viewMatrix); vec3 wn = normalize(vWN); float lod = uEnvLod.x * roughness * (2. - roughness);
   #ifdef LID_MIRROR
-  if (uLidP.w > -90. && roughness < .60 && uMirror < .5 && dot(wn, uLidP.xyz) > .9995 && abs(dot(wPos, uLidP.xyz) - uLidP.w) < .004) { vec4 c = uLidM * vec4(wPos, 1.); vec2 u = c.xy / c.w + (normal - normalize((viewMatrix * vec4(wn, 0.)).xyz)).xy * .35; vec4 q = textureLod(tLid, u, roughness * 11.); gLid = kL = 1. - smoothstep(.44, .60, roughness); eL = mix(envP(parallax(wPos, r), lod) * uEnvW.z, q.rgb / max(q.a, .02), clamp(q.a, 0., 1.)); }                  // eased out: a hard limit prints the grain of the roughness on to the mirror
+  float al = dot(wn, uLidP.xyz), hl = dot(wPos, uLidP.xyz) - uLidP.w; if (uLidP.w > -90. && roughness < .60 && uMirror < .5 && al > .9980 && hl > -.004 && hl < uLidK.x) { vec4 c = uLidM * vec4(wPos, 1.); vec2 u = c.xy / c.w + (normal - normalize((viewMatrix * vec4(uLidP.xyz, 0.)).xyz)).xy * .35; vec4 q = textureLod(tLid, u, roughness * 11.); gLid = kL = (1. - smoothstep(.44, .60, roughness)) * smoothstep(.9980, .9998, al) * uLidK.y; eL = mix(envP(parallax(wPos, r), lod) * uEnvW.z, q.rgb / max(q.a, .02), clamp(q.a, 0., 1.)); }                  // eased out: a hard limit prints the grain of the roughness on to the mirror
   #endif
   if (kL < .999) { vec3 q = w2p(r); float v = clamp(occV.x + 3. * dot(occV.yzw, q), 0., 1.); v = mix(smoothstep(.10, .62, v), v, roughness); 
   #ifdef POLISH
@@ -226,11 +231,17 @@ export function patch(mat: THREE.MeshPhysicalMaterial, spec: Partial<Spec>, extr
         #elif !defined(NO_MASK) && !defined(STAMP)
           { vec2 k = texture2D(uMask, vUv1).rg; wE = k.r; wA = k.g; }
         #endif
-        v1 = h12(vec2(vInst * 1.913, 5.7)); up = smoothstep(.55, .97, wn.y); vec3 c = diffuseColor.rgb; float r = roughnessFactor, m = metalnessFactor;
+        finishAt(P); v1 = h12(vec2(vInst * 1.913, 5.7)); up = smoothstep(.55, .97, wn.y); vec3 c = diffuseColor.rgb; float r = roughnessFactor, m = metalnessFactor;
         ${spec.code ?? ''}
-        // unfired porcelain: the state before the instrument is finished, swept away by a travelling plane
-        if (uPorcelain > 0.) { float d = dot(vPiano, uWipe.xyz) + uWipe.w + (vnoise(P * 26.) - .5) * .05; gPorc = uPorcelain * smoothstep(-.006, .006, d); float edge = exp(-abs(d) * 90.) * uPorcelain;
-          c = mix(c, vec3(.76, .735, .69) * (.97 + .06 * vnoise(P * 140.)), gPorc); r = mix(r, .34 + .10 * vnoise(P * 60.), gPorc); m = mix(m, 0., gPorc); normal = normalize(mix(normal, normalize((viewMatrix * vec4(wn, 0.)).xyz) * faceDirection, gPorc * .8)); totalEmissiveRadiance += edge * vec3(1.0, .96, .9) * .8; }
+        // unfinished: every part in the same bare white, as a model maker would show it
+        if (gFin.w > .0005) { float k = gFin.w; c = mix(c, vec3(.76, .735, .69) * (.97 + .06 * vnoise(P * 140.)), k); r = mix(r, .34 + .10 * vnoise(P * 60.), k); m = mix(m, 0., k); normal = normalize(mix(normal, normalize((viewMatrix * vec4(wn, 0.)).xyz) * faceDirection, k * .8)); }
+        // the wet edge of a finish on its way: no light of its own, it only bends what the surface mirrors
+        #ifdef POLISH
+          float wet = 1.;
+        #else
+          float wet = any(equal(uFin, vec4(3.))) ? .5 : 0.;
+        #endif
+        if (abs(gWave) * wet > .001) { vec3 t = mat3(viewMatrix) * vec3(.05, .09, -.99); normal = normalize(normal + (t - normal * dot(normal, t)) * gWave * wet * .22); r = mix(r, min(r, .06), min(1., abs(gWave) * 2.) * wet); }
         diffuseColor.rgb = max(c, 0.); roughnessFactor = clamp(r, .032, 1.); metalnessFactor = clamp(m, 0., 1.); }`);
     f = f.replace('#include <opaque_fragment>', /* glsl */`
       { vec3 Fd = material.specularColorBlended * material.dfg.x + material.specularF90 * material.dfg.y; float keep = 1. - smoothstep(.27, .40, mix(roughness, material.roughness, .25));                                    // mostly the paint's own gloss: a cut-off that follows the roughness map would stencil its smudges on to the reflection

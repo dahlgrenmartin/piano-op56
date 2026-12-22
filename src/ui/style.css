@@ -22,7 +22,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .intro.live { background-color: transparent }
 
 /* film */
-.cap { position: absolute; left: 0; right: 0; bottom: calc(12.2vh + 22px); text-align: center; font: 400 clamp(23px, 2.5vw, 39px)/1.2 Italiana, serif; letter-spacing: .012em; opacity: 0 }
+.cap { position: absolute; left: 0; right: 0; bottom: calc(12.2vh + 22px); text-align: center; font: 400 clamp(21px, 2vw, 34px)/1.2 Italiana, serif; letter-spacing: .02em; opacity: 0 } .cap.over { text-shadow: 0 0 18px rgba(0, 0, 0, .75), 0 1px 3px rgba(0, 0, 0, .6) }
 .title { position: absolute; inset: 0; display: grid; place-content: center start; justify-items: start; padding: 0 var(--pad) 2vh clamp(20px, 6.4vw, 124px); opacity: 0 } .title::before { content: ''; position: absolute; inset: 0; background: linear-gradient(96deg, rgb(0 0 0 / .9) 8%, rgb(0 0 0 / .74) 32%, transparent 62%) } .title > * { position: relative } .title b { margin-left: -.045em; font: 400 clamp(68px, 13.5vw, 226px)/.92 Italiana, serif; letter-spacing: -.012em; padding: .05em .04em } .title span { font-size: clamp(17px, 1.5vw, 22px); font-weight: 300; margin-top: 1.1em }
 .skip { position: absolute; right: var(--pad); top: 24px; font-size: 16px; color: #d8d3c6; padding: 4px 0 } .skip:hover { color: #fff }
 

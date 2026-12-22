@@ -14,8 +14,8 @@ hide = set(); opt = {}
 for v in [v for v in views if '=' in v]: k, a = v.split('='); opt[k] = a
 hide = set(opt.get('hide', '').split(',')); views = [v for v in views if '=' not in v]; only = set(opt['only'].split(',')) if 'only' in opt else None
 sc = bpy.context.scene; src = {o.name: o for o in bpy.data.objects}
-alpha = math.radians(float(opt.get('lid', 38))); hinge = Vector((-.785, 0, .987)); RL = Matrix.Translation(hinge) @ Matrix.Rotation(-alpha, 4, 'Y') @ Matrix.Translation(-hinge)
-fa = Vector((0, .397, 1.0085)); RF = Matrix.Translation(fa) @ Matrix.Rotation(math.radians(180 if alpha else 0), 4, 'X') @ Matrix.Translation(-fa)
+rig = D['rig']; alpha = math.radians(float(opt.get('lid', rig['open']))); hinge = Vector((rig['hinge'][0] / 1000, 0, rig['hinge'][1] / 1000)); RL = Matrix.Translation(hinge) @ Matrix.Rotation(-alpha, 4, 'Y') @ Matrix.Translation(-hinge)
+fa = Vector((0, rig['flap'][0] / 1000, rig['flap'][1] / 1000)); RF = Matrix.Translation(fa) @ Matrix.Rotation(math.radians(180 if alpha else 0), 4, 'X') @ Matrix.Translation(-fa)
 note = int(opt['note']) if 'note' in opt else 0
 for n, p in D['parts'].items():
     o = src[n]; o.data.materials.clear(); o.data.materials.append(mats[p['mat']]); bpy.context.scene.collection.objects.unlink(o)
@@ -29,10 +29,7 @@ for n, p in D['parts'].items():
         if 'l' in i: M = M @ Matrix.Translation(i['l'])
         if 'ls' in i: M = M @ Matrix.Diagonal((*i['ls'], 1))
         if p['group'] in ('lid', 'lidFlap'): M = RL @ (RF if p['group'] == 'lidFlap' else Matrix()) @ M
-        if p['group'] == 'prop' : 
-            if not alpha: continue
-            base = Vector((.748, .7, .974)); tgt = RL @ Vector((.42, .7, .9875)); d = (tgt - base); M = Matrix.Translation(base) @ Vector((0, 0, 1)).rotation_difference(d.normalized()).to_matrix().to_4x4() @ Matrix.Scale(1, 4)
-            if n == 'lidPropCup': M = Matrix.Translation(tgt) @ (RL.to_3x3().to_4x4()) @ Matrix.Rotation(math.pi, 4, 'X')
+        if p['group'] == 'prop' and not alpha: continue                                            # modelled raised, for the open lid
         q = bpy.data.objects.new(n, o.data); q.matrix_world = M; sc.collection.objects.link(q)
 if 'strings' not in hide:
     for w in (0, 1):

@@ -15,8 +15,7 @@ export const U = {
   uOcc: { value: null as THREE.Texture | null }, uOccLo: { value: new THREE.Vector3() }, uOccHi: { value: new THREE.Vector3(1, 1, 1) }, uPianoInv: { value: new THREE.Matrix4() },
   uCardP: { value: 1 }, uCard: { value: 1 },                                                                                         // how plainly polished things mirror the softboxes: 1 on the black stage, a trace in the hall
   uFill: { value: new THREE.Vector4(0, 3, 6, 0) },                                                              // the bounce card beside the camera: position, power
-  uPorcelain: { value: 0 }, uWipe: { value: new THREE.Vector4(0, 1, 0, -10) },                         // finish wipe: plane normal + offset
-  uGhost: { value: 0 }, uMirror: { value: 0 }, tLid: { value: null as THREE.Texture | null }, uLidM: { value: new THREE.Matrix4() }, uLidP: { value: new THREE.Vector4(0, 1, 0, -99) },
+  uGhost: { value: 0 }, uMirror: { value: 0 }, tLid: { value: null as THREE.Texture | null }, uLidM: { value: new THREE.Matrix4() }, uLidP: { value: new THREE.Vector4(0, 1, 0, -99) }, uLidK: { value: new THREE.Vector2(.004, 1) },      // mirror of the lid, on whichever side one is looking at. lidK: how far above the plane it still holds (the front lid folded back lies on top), and its share
 };
 
 export const NOISE = /* glsl */`
@@ -43,8 +42,8 @@ mat3 cotan(vec3 N, vec3 p, vec2 uv){ vec3 a = dFdx(p), b = dFdy(p); vec2 da = dF
 `;
 
 export const SCENE = /* glsl */`
-uniform float uTime, uFrame, uKeySize, uShadowOn, uKeyFall, uPorcelain, uGhost, uMirror; uniform vec2 uRes, uHallW, uEnvLod;
-uniform highp sampler2D uShadow, uSunMap; uniform mat4 uKeyVP, uSunVP; uniform vec3 uKeyPos, uKeyDir, uKeyColor; uniform vec4 uKeyCone, uWipe, uSunK, uEnvW; uniform vec2 uEnvP;
+uniform float uTime, uFrame, uKeySize, uShadowOn, uKeyFall, uGhost, uMirror; uniform vec2 uRes, uHallW, uEnvLod;
+uniform highp sampler2D uShadow, uSunMap; uniform mat4 uKeyVP, uSunVP; uniform vec3 uKeyPos, uKeyDir, uKeyColor; uniform vec4 uKeyCone, uSunK, uEnvW; uniform vec2 uEnvP;
 uniform vec4 uFill; uniform float uCard, uCardP; uniform vec3 uOccLo, uOccHi, uLB0, uLB1, uLP; uniform highp sampler3D uOcc;
 ${NOISE}
 /** bounce cards: darker corners are printed up, hot spots held back, and the warm cast of so many bounces is eased towards neutral */

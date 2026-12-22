@@ -1,58 +1,98 @@
-// The film: eight shots cut to the score. Every shot is live geometry, so it can be left at any moment.
+// The film: a portrait of the instrument. Every shot is set up the way a photographer would do it: one lens, one place to stand, one move of the camera.
+// First light alone draws it in a dark studio, then the hall opens up around it, then it is looked at closely. All of it is live geometry, so it can be left at any moment.
 import * as THREE from 'three';
 import type { Pipeline } from '../core/pipeline';
-import { U } from '../core/glsl';
+import { type Finish, layFinish, reach } from '../core/finish';
+import { UD } from '../core/materials';
 import { type Lights, type Mood, mixMood, MOODS } from '../core/moods';
 import { HU, type Hall } from '../hall/Hall';
 import type { Piano } from '../piano/Piano';
 import type { Dust } from '../hall/Dust';
 import { BAR } from '../audio/score';
-import type { Arm } from './Arm';
 
-export interface Stage { piano: Piano; hall: Hall; lights: Lights; pipe: Pipeline; cam: THREE.PerspectiveCamera; arms: Arm[]; dust: Dust }
+export interface Stage { piano: Piano; hall: Hall; lights: Lights; pipe: Pipeline; cam: THREE.PerspectiveCamera; dust: Dust }
 export interface Frame { fade: number; caption: string; capA: number; title: number; bars: number; look: THREE.Vector3 }
-/** piano space (m) -> world */
-export const W = (x: number, y: number, z: number, o = new THREE.Vector3()) => o.set(x, z, 1.25 - y);
+/** a place in the instrument's own millimetres: bass to treble, keyboard to tail, up from the floor */
+type P3 = readonly [number, number, number];
+/** how a camera stands: its place, what it points at, the focal length and what is sharp (what it points at, if not given) */
+interface Pose { p: P3; q: P3; mm: number; f?: P3 }
+/** `a` to `b` in bars of the music. `round`: the camera walks round this point instead of straight. `roll`: the camera turns about its own axis (radians). `pull`: when the focus is pulled from one pose's subject to the other's */
+interface Shot { a: number; b: number; from: Pose; to: Partial<Pose>; stop: number; cap?: string; in?: number; out?: number; ease?: (u: number) => number; pull?: readonly [number, number]; round?: readonly [number, number]; roll?: readonly [number, number]; set?: () => void; run: (u: number, t: number) => void }
+
 const sat = (x: number) => Math.min(1, Math.max(0, x)), ss = (a: number, b: number, x: number) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); }, sm = (t: number) => t * t * t * (t * (t * 6 - 15) + 10), mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const lerp3 = (a: THREE.Vector3, b: THREE.Vector3, t: number) => a.clone().lerp(b, t);
-interface Shot { a: number; b: number; in: number; out: number; cap?: string; setup(): void; run(t: number, u: number): void }
+const W = (v: P3, o = new THREE.Vector3()) => o.set(v[0] / 1000, v[2] / 1000, 1.25 - v[1] / 1000), mix3 = (a: P3, b: P3, t: number): P3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+/** a dolly under way: it never quite stops, so that cuts fall into the movement */
+const glide = (u: number) => .74 * u + .26 * sm(u), settle = (u: number) => 1 - Math.pow(1 - u, 2.4);
 
 export class Director {
-  shots: Shot[]; cur = -1; f: Frame = { fade: 0, caption: '', capA: 0, title: 0, bars: 1, look: new THREE.Vector3() }; private shake = new THREE.Vector3(); end = 24 * BAR; parts = 0;
+  shots: Shot[]; cur = -1; end = 24 * BAR; f: Frame = { fade: 0, caption: '', capA: 0, title: 0, bars: 1, look: new THREE.Vector3() };
+  /** behind the title: the keyboard, playing to itself */
+  title: Shot;
+  /** the light the film stands in now, and whether this is its last shot: whoever leaves then goes on in the evening it has arrived at */
+  light: Mood = MOODS.day; get closing() { return this.cur === this.shots.length - 1; }
   constructor(private s: Stage) {
-    const { piano, lights, cam, pipe, arms, hall, dust } = s, L = piano.layout, f = this.f; this.parts = piano.parts.reduce((n, p) => n + p.inst.length, 0) + L.strings.length;
-    const view = (p: THREE.Vector3, q: THREE.Vector3, fov: number, stop: number, focus?: number) => { cam.position.copy(p); f.look.copy(q); cam.fov = THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * THREE.MathUtils.clamp(1.3 / cam.aspect, 1, 1.9))) * 2; pipe.lens.fstop = stop; pipe.lens.focus = focus ?? p.distanceTo(q); };
-    const soft = (l: THREE.RectAreaLight, p: THREE.Vector3, q: THREE.Vector3, w: number, h: number) => { l.position.copy(p); l.width = w; l.height = h; l.lookAt(q); };
-    const mood = (m: Mood, o: Partial<Mood> = {}) => { lights.apply({ ...m, ...o }, pipe, Math.min(1, piano.explode)); hall.sync(); }, str = (n: number, j = 0) => L.strings.find(x => x.n === n && x.j === Math.min(j, L.strings.filter(y => y.n === n).length - 1))!, sp = (n: number, t: number) => { const q = str(n), g = (i: 0 | 1 | 2) => mix(q.f[i], q.b1[i], t) / 1000; return W(g(0), g(1), g(2)); };
-    // the dark stage: strip lights in the reflections, a soft glow on the backdrop opposite the camera
-    const stage = (k: number) => { lights.stage = true; HU.uBack.value = .062 * k; HU.uBackAz.value = Math.atan2(-cam.position.z, -cam.position.x); };
-    const reset = () => { lights.stage = false; HU.uBack.value = 0; piano.explode = 0; piano.over = {}; piano.only = null; piano.raise = 1; piano.lid = 1; piano.iso = 0; piano.strings.u.uDraw.value.set(-1, 1, 0, 0); U.uPorcelain.value = 0; arms.forEach(a => (a.root.visible = false)); dust.amount = 0; HU.uReveal.value = 1; hall.shell = false; lights.home(); pipe.look.fade = 1; piano.releaseAll(); piano.pedalT[2] = 0; pipe.reset = true; };
-    const bolt = piano.byName.get('plateBolt')!, bi = bolt.inst.reduce((b, x, i) => Math.hypot(x.p[0] - .3627, x.p[1] - .756) < Math.hypot(bolt.inst[b].p[0] - .3627, bolt.inst[b].p[1] - .756) ? i : b, 0), pin = piano.byName.get('tuningPin')!, pi = pin.inst.findIndex(x => x.n === 9 && x.j === 0); pin.mesh.geometry.computeBoundingBox(); bolt.mesh.geometry.computeBoundingBox(); const pinTop = pin.mesh.geometry.boundingBox!.max.z, boltTop = bolt.mesh.geometry.boundingBox!.max.z, m4 = new THREE.Matrix4(), v = new THREE.Vector3();
-    const top = (p: typeof pin, i: number, h: number) => { p.mesh.getMatrixAt(i, m4); return piano.root.localToWorld(v.set(0, 0, h).applyMatrix4(m4)).clone(); };
-    let wave = -1;
+    const { piano, lights } = s, soft = (l: THREE.RectAreaLight, p: P3, q: P3, w: number, h: number) => { W(p, l.position); l.width = w; l.height = h; l.lookAt(W(q)); }, { a: A, b: B } = lights;
+    const dark = (o: Partial<Mood>) => this.mood(MOODS.void, { meter: 0, exposure: 1.1, contrast: .30, ...o }), day = (o: Partial<Mood> = {}) => this.mood(MOODS.day, o), lid = (l: number) => { piano.lid = l; };
+    const studio = () => { this.reset(); lid(0); s.hall.shell = false; UD.uDust.value = .3; s.dust.amount = 0; }, hall = () => { this.reset(); s.dust.amount = .6; }, macro = () => { this.reset(); s.dust.amount = 0; };
+
+    this.title = { a: 0, b: 1, stop: 3.2, from: { p: [-630, -105, 965], q: [-220, 125, 735], mm: 46, f: [-280, 60, 735] }, to: { p: [-20, -150, 925], q: [420, 115, 735], f: [260, 60, 735] }, ease: u => u, set: () => { studio(); lid(1); soft(A, [350, 900, 2350], [-50, 100, 750], 1.5, .7); soft(B, [2200, -350, 1350], [0, 100, 750], .5, 1.6); }, run: () => this.mood(MOODS.void, { softA: 11.5, softB: 17, exposure: 1.02, env: [.8, 0, 0] }) };
     this.shots = [
-      { a: 0, b: 2, in: 1.4, out: .5, cap: 'Two hundred and forty-three strings', setup: () => { reset(); piano.only = new Set(['strings', 'agraffe', 'bridgePin', 'bridge']); soft(lights.a, W(-.75, 1.2, 1.55), W(-.42, .75, .88), .10, 2.6); soft(lights.b, W(.55, 1.9, 1.02), W(-.42, .8, .88), .9, .25); arms[0].root.visible = true; arms[0].use('needle'); arms[0].base = W(.10, .75, 1.52); arms[0].pole.set(.4, .7, -.6); },
-        run: (t, u) => { const p = mix(.10, .43, sm(sat(u * 1.02))), tip = sp(14, p); piano.strings.u.uDraw.value.set(14, p, 1, 2); arms[0].tip.copy(tip).add(new THREE.Vector3(0, .0016, 0)); arms[0].dir.set(-.34, -.86, -.38).normalize(); arms[0].solve(); const k = sm(u), c = sp(11, mix(.055, .30, k)); view(c.add(new THREE.Vector3(mix(-.035, -.10, k), mix(.040, .085, k), .02)), lerp3(sp(12, mix(.20, .52, k)), tip, .55), mix(25, 30, k), 9, c.distanceTo(tip) * mix(.82, 1, ss(.1, .6, u))); mood(MOODS.void, { softA: mix(6, 60, ss(.02, .35, u)), softB: 22 * ss(.1, .6, u), exposure: .95, env: [1.1, 0, 0] }); void t; } },
-      { a: 2, b: 4, in: .35, out: .35, cap: 'Each one brought to pitch', setup: () => { reset(); piano.raise = 0; piano.only = new Set(['strings', 'agraffe', 'tuningPin', 'plate', 'felt', 'plateBolt']); soft(lights.a, W(-.25, .85, 1.22), W(-.53, .23, .88), 1.0, .22); soft(lights.b, W(-1.05, -.15, 1.02), W(-.53, .23, .88), .5, .5); arms[0].root.visible = true; arms[0].use('lever'); arms[0].base = W(-.05, .42, 1.62); arms[0].pole.set(.5, .6, -.5); },
-        run: (_t, u) => { piano.over = { tuningPin: mix(.322, .24, ss(-.06, .90, u)) }; piano.update(0); const tp = top(pin, pi, pinTop); arms[0].dir.set(-.06, -1, .03).normalize(); arms[0].tip.copy(tp).add(new THREE.Vector3(0, -.010, 0)); arms[0].spin = (piano.over.tuningPin - .24) / .46 * 60; arms[0].solve(); const k = sm(u); view(lerp3(W(-.435, .075, .945), W(-.405, .115, .985), k), lerp3(W(-.545, .235, .888), W(-.535, .240, .892), k), mix(27, 24, k), 7, lerp3(W(-.435, .075, .945), W(-.405, .115, .985), k).distanceTo(W(-.525, .226, .888))); mood(MOODS.void, { softA: 30, softB: 30, exposure: 1.0, env: [1.2, 0, 0] }); } },
-      { a: 4, b: 6, in: .35, out: .35, cap: 'Eighty-eight hammers', setup: () => { reset(); wave = -1; piano.only = new Set(['hammer', 'wippen', 'jack', 'repLever', 'rails', 'screws', 'keys', 'capstan', 'backcheck']); soft(lights.a, W(0, 1.35, 1.12), W(0, .5, .84), 2.0, .30); soft(lights.b, W(0, -.10, 1.25), W(0, .5, .84), 1.9, .14); },
-        run: (t, u) => { const w = sat((t - .35) / 6.0), n0 = Math.floor(mix(-4, 94, w)), fi = mix(-4, 94, w) - 3, i0 = Math.min(87, Math.max(1, Math.floor(fi))), hx = (L.ax[i0 - 1] + (L.ax[i0] - L.ax[i0 - 1]) * (fi - i0)) / 1000 - .03; while (wave < n0) { wave++; if (wave >= 1 && wave <= 88) { piano.press(wave, .62); this.later.push([t + .34, wave]); } } this.later = this.later.filter(([q, n]) => q <= t ? (piano.release(n), false) : true); const p = W(hx - mix(.24, .30, u), mix(.612, .640, sm(u)), mix(.910, .935, sm(u))); view(p, W(hx + .06, .505, mix(.848, .842, u)), mix(28, 25, u), 5.0, p.distanceTo(W(hx, .505, .862))); mood(MOODS.void, { softA: 15, softB: 22, exposure: .92, env: [.40, 0, 0], contrast: .40 }); } },
-      { a: 6, b: 8, in: .35, out: .35, cap: `${this.parts.toLocaleString('en-GB')} parts`, setup: () => { reset(); piano.raise = 0; piano.only = new Set(['plate', 'plateBolt', 'strings', 'felt', 'hitchPin', 'soundboard', 'bridge', 'bridgePin', 'innerRim', 'rim']); soft(lights.a, W(-.35, 1.35, 1.75), W(.36, .756, .92), .9, .5); soft(lights.b, W(1.3, .5, 1.35), W(.36, .756, .92), .35, 1.2); arms[0].root.visible = true; arms[0].use('driver'); arms[0].base = W(.05, 1.05, 1.72); arms[0].pole.set(-.6, .5, .2); },
-        run: (_t, u) => { piano.over = { plateBolt: mix(.312, .20, ss(-.05, .90, u)) }; piano.update(0); const tp = top(bolt, bi, boltTop); arms[0].dir.set(0, -1, 0); arms[0].tip.copy(tp).add(new THREE.Vector3(0, -.0012 + .05 * ss(.93, 1, u), 0)); const q = new THREE.Quaternion(), e = new THREE.Vector3(), g = new THREE.Vector3(); m4.decompose(e, q, g); arms[0].spin = 2 * Math.atan2(q.z, q.w); arms[0].solve(); const k = sm(u); view(lerp3(W(.47, .600, .992), W(.445, .575, 1.012), k), lerp3(W(.352, .765, .935), W(.352, .765, .925), k), mix(25, 21, k), 7, lerp3(W(.47, .600, .992), W(.445, .575, 1.012), k).distanceTo(tp)); mood(MOODS.void, { softA: 5.5, softB: 8, exposure: .84, sat: .86, env: [.34, 0, 0], contrast: .44 }); } },
-      { a: 8, b: 11, in: .45, out: .6, cap: 'One voice', setup: () => { reset(); soft(lights.a, W(.35, .9, 2.35), W(-.05, .1, .75), 1.5, .7); soft(lights.b, W(2.2, -.35, 1.35), W(0, .1, .75), .5, 1.6); },
-        run: (_t, u) => { const k = sm(u) * .6 + u * .4, p = lerp3(W(-.63, -.105, .965), W(-.02, -.15, .925), k), q = lerp3(W(-.22, .125, .735), W(.42, .115, .735), k); view(p, q, 29, 3.4, mix(.40, .47, ss(.2, .8, u))); mood(MOODS.void, { softA: 11.5, softB: 17, exposure: 1.02, env: [.8, 0, 0] }); } },
-      { a: 11, b: 16, in: 1.1, out: .0, setup: () => { reset(); piano.explode = 1; soft(lights.a, new THREE.Vector3(-5.4, 4.6, .9), new THREE.Vector3(0, 1.9, .2), 2.6, 4.2); soft(lights.b, new THREE.Vector3(4.6, 3.2, -2.6), new THREE.Vector3(0, 1.8, 0), 1.2, 5); U.uPorcelain.value = 1; U.uWipe.value.set(0, -1, 0, 9); },
-        run: (t, u) => { const T = 5 * BAR, e = 1 - ss(.10, .905, u); piano.explode = e < .0005 ? 0 : e; const wp = ss(.80, .985, u); U.uWipe.value.set(.12, .97, .2, mix(.7, -3.6, wp)); U.uPorcelain.value = wp >= 1 ? 0 : 1; if (t > T - .02) U.uPorcelain.value = 0; const k = sm(u), a = mix(-1.02, .70, k * .7 + u * .3), dn = ss(.04, .84, u), R = mix(4.7, 4.45, u) + .75 * Math.sin(Math.PI * sat(u * 1.15)), ly = mix(3.25, .95, dn); view(new THREE.Vector3(Math.sin(a) * R, mix(3.75, 1.5, dn), Math.cos(a) * R), new THREE.Vector3(0, ly, .1), mix(38, 33, k), 2.2, R - .35); const g = ss(.80, .97, u); stage(ss(0, .18, u)); mood(MOODS.void, { softA: mix(8, 9, g), softB: 11, exposure: mix(1.04, 1.34, g), env: [mix(.27, 1.05, g), 0, 0], contrast: mix(.46, .36, g), vignette: .5 }); } },
-      { a: 16, b: 20, in: .0, out: .5, setup: () => { reset(); hall.shell = true; soft(lights.b, new THREE.Vector3(5.2, 3, .2), new THREE.Vector3(0, .9, .1), 1.5, 2.6); soft(lights.a, new THREE.Vector3(-3.6, 5.6, -3.4), new THREE.Vector3(0, 1, 0), 3, 2); },
-        run: (t, u) => { const k = sm(u) * .75 + u * .25, r = ss(.6, 6.2, t), s0 = ss(-.15, 1.1, t); HU.uReveal.value = 1; dust.amount = 1.2; const D = MOODS.day; mood(mixMood(MOODS.void, D, ss(0, 2.6, t)), { key: 'sun', keyI: s0, hall: [D.hall[0] * mix(.05, 1, r), 0], env: [.02 * (1 - r), mix(.06, 1, r), 0], fog: mix(2.6, 1.1, r), floor: 1, softA: 9 * (1 - ss(0, 2, t)), softB: mix(8, 2.8, r), exposure: mix(1.5, D.exposure, r) }); view(lerp3(new THREE.Vector3(2.9, .42, 3.5), new THREE.Vector3(6.25, 1.30, 3.95), k), lerp3(new THREE.Vector3(-.1, .95, 0), new THREE.Vector3(-.5, 3.0, -.3), k), mix(36, 62, k), 2.8); } },
-      { a: 20, b: 24, in: .5, out: .0, setup: () => { reset(); hall.shell = true; HU.uReveal.value = 1; lights.home(); }, run: (_t, u) => { HU.uReveal.value = 1; dust.amount = .8; mood(MOODS.day); lights.home(MOODS.day, cam.position); const k = sm(u) * .6 + u * .4, a = mix(-.55, .66, k), R = mix(4.6, 5.6, k), sh = cam.aspect > 1.2 ? .205 * R * ss(.02, .42, u) : 0; view(new THREE.Vector3(Math.sin(a) * R, mix(1.15, 1.95, k), Math.cos(a) * R), new THREE.Vector3(-Math.cos(a) * sh, mix(.98, .92, k), Math.sin(a) * sh), 32, 1.6, R * .93); } },
+      // ---- I. light draws the instrument
+      { a: 0, b: 1.5, in: .5, stop: 5.6, cap: 'Eighteen sheets of maple, bent as one', from: { p: [900, 4700, 1500], q: [230, 2150, 960], mm: 85 }, to: { q: [40, 1700, 970] }, set: () => { studio(); soft(A, [0, -3200, 4200], [0, 1500, 1000], 5, .5); },
+        run: (u, t) => { soft(B, [3400, mix(-2600, 2300, u), 700], [600, 1500, 850], .75, 2.6); dark({ env: [.03, 0, 0], softA: 40 * ss(.3, 2.4, t), softB: 20 * ss(.7, 2, t) }); } },
+      { a: 1.5, b: 2.75, stop: 4, from: { p: [1500, -1300, 250], q: [640, 122, 80], mm: 100 }, to: { p: [1500, -1300, 330], q: [670, 128, 640] }, set: () => { studio(); piano.only = new Set(['rim', 'leg', 'caster', 'lyre', 'pedal', 'keybed', 'keyslip', 'keyblock', 'fallboard', 'keys', 'lid', 'lidFlap', 'hinge']); soft(A, [2300, 1000, 900], [640, 128, 300], .4, 2.4); soft(B, [-900, -1400, 900], [640, 128, 300], .3, 2); },
+        run: u => dark({ env: [.08, 0, 0], softA: 60, softB: mix(40, 5, ss(.5, .85, u)) }) },
+      { a: 2.75, b: 4, stop: 2.8, from: { p: [-260, -820, 960], q: [0, 157, 850], mm: 100, f: [0, 157, 832] }, to: { q: [-60, 60, 742], f: [-70, 50, 735] }, pull: [.35, .75], set: () => { studio(); lid(1); soft(A, [-900, -700, 1900], [0, 150, 800], 1.6, .3); soft(B, [1500, 200, 1300], [0, 100, 760], .4, 1.2); },
+        run: () => dark({ env: [.10, 0, 0], softA: 19, softB: 14, exposure: .92 }) },
+      { a: 4, b: 5, stop: 5.6, cap: 'Eighty-eight keys', roll: [-.42, .06], from: { p: [-330, 70, 1700], q: [-330, 74, 735], mm: 78 }, to: { p: [-60, 70, 1640], q: [-60, 74, 735] }, set: () => { studio(); lid(1); soft(A, [-1500, 60, 1100], [0, 70, 735], .3, 1.2); soft(B, [1500, 300, 1300], [0, 100, 740], .5, 1.2); },
+        run: () => dark({ env: [.08, 0, 0], softA: 34, softB: 2, exposure: .86 }) },
+      // ---- II. the hall
+      { a: 5, b: 6.5, stop: 4, from: { p: [2050, -2800, 380], q: [40, 600, 930], mm: 35 }, to: { p: [1800, -2500, 640], q: [0, 600, 1000] }, set: hall, run: (_u, t) => { lid(.36 * sat((t - .5) / 4.2)); this.lightsUp(t); } },
+      { a: 6.5, b: 8, stop: 4, cap: 'Forty kilos of lid on one slim prop', from: { p: [4300, 500, 900], q: [-60, 900, 1000], mm: 50 }, to: { p: [3900, 1500, 1750], q: [-160, 1000, 1080] }, set: hall, run: (_u, t) => { lid(.36 + .64 * sat(t / 4.6)); day(); } },
+      // ---- III. its voice
+      { a: 8, b: 9.5, stop: 2.4, from: { p: [-430, -350, 945], q: [420, 120, 775], mm: 85, f: [310, 30, 735] }, to: { p: [-800, -330, 960], q: [120, 130, 782], f: [40, 30, 735] }, set: macro, run: () => day() },
+      { a: 9.5, b: 11, stop: 5.6, cap: 'One iron casting holds twenty-three tonnes', from: { p: [1000, 700, 1330], q: [-160, 1000, 870], mm: 28 }, to: { p: [850, 2700, 1750], q: [-120, 900, 850] }, set: hall, run: () => day() },
+      // ---- IV. closer
+      { a: 11, b: 12, stop: 3.2, cap: 'Two hundred and forty-three strings', from: { p: [-610, 640, 992], q: [-475, 325, 882], mm: 85, f: [-470, 330, 880] }, to: { p: [-565, 640, 1000], q: [-435, 310, 884], f: [-420, 240, 885] }, pull: [.3, .75], set: macro, run: () => day() },
+      { a: 12, b: 13, stop: 4, from: { p: [-400, 330, 1130], q: [-370, 512, 862], mm: 70 }, to: { p: [-150, 330, 1130], q: [-120, 512, 862] }, set: () => { macro(); this.strike('desk'); }, run: () => day() },
+      { a: 13, b: 13.5, stop: 2.8, from: { p: [560, -420, 230], q: [-20, 110, 140], mm: 100, f: [72, 60, 140] }, to: { p: [520, -430, 235], q: [-40, 110, 140] }, set: macro, run: () => day() },
+      { a: 13.5, b: 14, stop: 2.8, from: { p: [640, -120, 1350], q: [150, 692, 1640], mm: 135 }, to: { q: [110, 692, 1700] }, set: macro, run: () => day() },
+      { a: 14, b: 14.5, stop: 4, from: { p: [-1400, 40, 880], q: [-790, 500, 985], mm: 135 }, to: { p: [-1400, 80, 880], q: [-790, 610, 992] }, set: macro, run: () => day() },
+      { a: 14.5, b: 15, stop: 2.8, from: { p: [-620, -1000, 760], q: [-60, -440, 478], mm: 100, f: [-150, -540, 488] }, to: { p: [-540, -1040, 760], q: [0, -450, 478], f: [-60, -480, 488] }, set: macro, run: () => { day({ softA: 16 }); soft(A, [1100, 300, 1250], [0, -450, 480], .9, .5); } },
+      { a: 15, b: 15.5, stop: 2.8, from: { p: [900, -1000, 520], q: [250, -480, 400], mm: 100, f: [300, -450, 372] }, to: { p: [860, -1040, 500], q: [280, -470, 375] }, set: macro, run: () => day() },
+      { a: 15.5, b: 16, stop: 2.8, from: { p: [1500, -900, 230], q: [640, 120, 150], mm: 85 }, to: { p: [1440, -960, 200], q: [640, 120, 110] }, set: macro, run: () => day() },
+      // ---- V. the whole of it
+      { a: 16, b: 18, stop: 5.6, from: { p: [-700, -4700, 260], q: [0, 1700, 6200], mm: 21 }, to: { p: [-500, -4300, 420], q: [0, 900, 1500] }, ease: u => settle(sat(u * 1.15)), set: hall, run: () => day() },
+      { a: 18, b: 20, stop: 4, cap: 'In ebony, ivory or walnut', round: [0, 900], from: { p: [-2900, -2800, 1450], q: [-60, 700, 1100], mm: 37 }, to: { p: [-3800, -950, 1350], q: [-60, 850, 1150] }, set: hall, run: (_u, t) => { day(); this.change(t, [['ivory', .1], ['walnut', BAR + .1]], 2.6); } },
+      // the piano moves over to make room for its name
+      { a: 20, b: 24, stop: 2, round: [0, 900], from: { p: [2950, -3060, 700], q: [0, 700, 1040], mm: 35 }, get to(): Partial<Pose> { return { p: [1450, -3850, 1060], q: [s.cam.aspect > 1.2 ? -1330 : 0, 700, 1010] }; }, set: hall, run: (_u, t) => { const k = ss(.2, 4.6, t); this.mood(mixMood(MOODS.day, MOODS.evening, k)); } },
     ];
   }
-  private later: [number, number][] = [];
-  begin() { this.cur = -1; this.later = []; }
+
+  // ---- lights, camera ---------------------------------------------------------------------------------------------------
+  private reset() {
+    const { piano, lights, hall, pipe } = this.s; lights.stage = false; HU.uBack.value = 0; HU.uReveal.value = 1; piano.explode = 0; piano.over = {}; piano.only = null; piano.raise = 1; piano.lid = 1; piano.iso = 0; for (const p of piano.parts) p.hide = false; piano.strings.u.uDraw.value.set(-1, 1, 0, 0); layFinish('ebony'); UD.uDust.value = 1; hall.shell = true; lights.home(); pipe.look.fade = 1; pipe.reset = true;
+  }
+  /** what a set dresser carries off so that the lens can stand there */
+  private strike(...groups: string[]) { for (const p of this.s.piano.parts) if (groups.includes(p.group)) p.hide = true; }
+  private mood(m: Mood, o: Partial<Mood> = {}) { const { lights, hall, pipe, cam } = this.s, x = { ...m, ...o }; this.light = x; if (x.env[1] + x.env[2] > 0) lights.home(x, cam.position); lights.apply(x, pipe, 0); hall.sync(); }
+  /** the first sun falls into a dark hall, then the hall answers */
+  private lightsUp(t: number) { const D = MOODS.day, r = ss(.5, 4.6, t); this.mood(mixMood(MOODS.void, D, ss(0, 2.2, t)), { key: 'sun', keyI: ss(-.15, 1.0, t), hall: [D.hall[0] * mix(.05, 1, r), 0], env: [.02 * (1 - r), mix(.06, 1, r), 0], fog: mix(2.4, 1, r), floor: 1, softA: 0, softB: mix(6, 2.8, r), exposure: mix(1.5, D.exposure, r) }); }
+  /** new finishes drawn over the instrument, each from its own second on */
+  private change(t: number, l: readonly (readonly [Finish, number])[], T: number) { layFinish('ebony', l.filter(x => t > x[1]).map(([f, a]) => ({ f, at: reach((t - a) / T) }))); }
+  /** one frame of a shot: u runs from 0 to 1, t in seconds */
+  play(S: Shot, u: number, t: number) {
+    const { cam, pipe } = this.s, k = (S.ease ?? glide)(u), a = S.from, b = { ...a, f: undefined, ...S.to }, p = new THREE.Vector3(), d = new THREE.Vector3(), v = new THREE.Vector3(), c = S.round;
+    if (c) { const A = [Math.hypot(a.p[0] - c[0], a.p[1] - c[1]), Math.atan2(a.p[1] - c[1], a.p[0] - c[0])], B = [Math.hypot(b.p[0] - c[0], b.p[1] - c[1]), Math.atan2(b.p[1] - c[1], b.p[0] - c[0])], w = A[1] + Math.atan2(Math.sin(B[1] - A[1]), Math.cos(B[1] - A[1])) * k, r = mix(A[0], B[0], k); W([c[0] + Math.cos(w) * r, c[1] + Math.sin(w) * r, mix(a.p[2], b.p[2], k)], p); } else W(mix3(a.p, b.p, k), p);
+    // on tracks the aim follows the subject; on a fixed head the camera pans and tilts at an even rate
+    if (c) d.copy(W(mix3(a.q, b.q, k))).sub(p).normalize(); else { const g = (x: Pose) => { const e = W(x.q).sub(W(x.p)).normalize(); return [Math.atan2(e.x, -e.z), Math.asin(e.y)]; }, A = g(a), B = g(b as Pose), pan = A[0] + Math.atan2(Math.sin(B[0] - A[0]), Math.cos(B[0] - A[0])) * k, tilt = mix(A[1], B[1], k); d.set(Math.sin(pan) * Math.cos(tilt), Math.sin(tilt), -Math.cos(pan) * Math.cos(tilt)); }
+    const at = (x: P3) => Math.max(.05, W(x, v).sub(p).dot(d)), fa = at(a.f ?? mix3(a.q, b.q, k)), fb = at(b.f ?? a.f ?? mix3(a.q, b.q, k)), focus = 1 / mix(1 / fa, 1 / fb, S.pull ? ss(S.pull[0], S.pull[1], u) : k), mm = a.mm * Math.pow(b.mm / a.mm, k);
+    cam.position.copy(p); this.f.look.copy(p).addScaledVector(d, focus); cam.fov = THREE.MathUtils.radToDeg(Math.atan(12 / mm * THREE.MathUtils.clamp(1.3 / cam.aspect, 1, 1.9))) * 2; cam.lookAt(this.f.look); if (S.roll) cam.rotateZ(mix(S.roll[0], S.roll[1], k)); pipe.lens.fstop = S.stop; pipe.lens.focus = focus; S.run(u, t);
+  }
+
+  begin() { this.cur = -1; }
   update(T: number): boolean {
-    const f = this.f; if (T >= this.end) return false; const b = T / BAR; let i = this.shots.findIndex(s => b < s.b); if (i < 0) i = this.shots.length - 1; const S = this.shots[i], t = T - S.a * BAR, d = (S.b - S.a) * BAR, u = sat(t / d); if (i !== this.cur) { this.cur = i; this.later = []; S.setup(); }
-    S.run(t, u); const { cam, pipe } = this.s, near = cam.position.distanceTo(f.look), a = Math.min(.006, near * .0035); this.shake.set(Math.sin(T * .83) + .5 * Math.sin(T * 1.91 + 1), Math.sin(T * .71 + 2) + .5 * Math.sin(T * 1.63), Math.sin(T * .57 + 4)); cam.position.addScaledVector(this.shake, a * .6);
-    f.fade = Math.min(S.in ? ss(0, S.in, t) : 1, S.out ? 1 - ss(d - S.out, d, t) : 1); pipe.look.fade = f.fade; f.caption = S.cap ?? ''; f.capA = S.cap ? ss(1.0, 2.0, t) * (1 - ss(d - 1.5, d - .7, t)) : 0; f.title = i === this.shots.length - 1 ? ss(1.4, 3.4, t) * (1 - ss(d - 2.4, d - 1.0, t)) : 0; f.bars = i === this.shots.length - 1 ? 1 - ss(d - 1.6, d - .1, t) : 1; cam.lookAt(f.look); return true;
+    const f = this.f, pipe = this.s.pipe; if (T >= this.end) return false; const b = T / BAR; let i = this.shots.findIndex(s => b < s.b); if (i < 0) i = this.shots.length - 1; const S = this.shots[i], t = T - S.a * BAR, d = (S.b - S.a) * BAR, last = i === this.shots.length - 1; if (i !== this.cur) { this.cur = i; S.set?.(); }
+    this.play(S, sat(t / d), t); f.fade = Math.min(S.in ? ss(0, S.in, t) : 1, S.out ? 1 - ss(d - S.out, d, t) : 1); pipe.look.fade = f.fade; f.caption = S.cap ?? ''; f.capA = S.cap ? ss(.45, 1.1, t) * (1 - ss(d - .7, d - .15, t)) : 0; f.title = last ? ss(5.2, 7.0, t) * (1 - ss(d - 2.2, d - .9, t)) : 0; f.bars = last ? 1 - ss(d - 1.6, d - .1, t) : 1; return true;
   }
 }

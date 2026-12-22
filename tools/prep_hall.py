@@ -7,9 +7,22 @@ import numpy as np, json, math, os
 from scipy.sparse import coo_matrix
 from scipy.ndimage import gaussian_filter
 G = '.cache/geo/'; Z = np.load(G + 'hall_geo.npz'); LG = dict(np.load(G + 'light_golden.npz')); LE = dict(np.load(G + 'light_evening.npz')) if os.path.exists(G + 'light_evening.npz') else None; PL = json.load(open('tools/hall_dressing.json')); NB = 8
-MID = dict(stone=0, column=1, wall=2, gilt=3, nero=4, rosso=5, bronze=6, frieze=7, relief=8, strip=9, spandrel=10, coffer=11, ext=12, extfloor=13, body=14, marble=14, darkbronze=15, linen=16, velvet=17, leather=18, black=19, wax=20, gilt_ch=21, gilt_co=22, gilt_cn=23, gilt_ca=24, gilt_va=25, velvet_ch=26)
+MID = dict(stone=0, column=1, wall=2, gilt=3, nero=4, rosso=5, bronze=6, frieze=7, relief=8, strip=9, spandrel=10, coffer=11, ext=12, extfloor=13, body=14, marble=14, darkbronze=15, linen=16, velvet=17, leather=18, black=19, wax=20, gilt_ch=21, gilt_co=22, gilt_cn=23, gilt_ca=24, gilt_va=25, velvet_ch=26, stucco=28)
 ATLAS = ('frieze', 'relief', 'strip', 'spandrel'); FX = ('glass', 'crystal', 'bulb', 'flame'); geo = {}
 for k in Z.files: n, f = k.rsplit('|', 1); geo.setdefault(n, {})[f] = Z[k]
+# the lamps hidden on the great cornice were baked in white: their share of the afternoon and of the evening, their colour, and how much more the vault gets
+# on the side that faces the sun, where floor and walls throw the light back up
+COVE = ((LG, 2.6, (1., .97, .93), .42), (LE, 1.3, (1., .86, .70), .12)); SUNLIT = math.radians(241)
+def lean(n, g):
+    ob, m, k = n.split('|'); q = geo.get(f'{ob}.{m}')
+    if q is None or not k.isdigit(): return 1.
+    P = np.zeros((q['src'].max() + 1, 3), np.float32); P[q['src']] = q['p']; a = np.arctan2(P[:, 1], P[:, 0]) + int(k) * 2 * math.pi / NB + (math.pi / NB if ob in ('window', 'upper') else 0); return (1 + g * np.cos(a - SUNLIT) * np.clip(np.hypot(P[:, 0], P[:, 1]) / 7, 0, 1))[:, None]
+if os.path.exists(G + 'light_cove.npz'):
+    LC = np.load(G + 'light_cove.npz')
+    for S, k, tint, g in COVE:
+        for n in (LC.files if S is not None else []):
+            if n[:3] == 'ao|': continue
+            w = lean(n, g) if n.count('|') == 2 else 1.; S[n] = S[n].astype(np.float32) + LC[n].astype(np.float32) * k * (w if np.isscalar(w) else w[:len(LC[n])]) * np.array(tint, np.float32)
 adj = {}
 def smooth(name, L, it=3, lam=.62):
     """edge-aware diffusion over the welded surface; buried (black) vertices take the light of their neighbours"""
@@ -17,7 +30,7 @@ def smooth(name, L, it=3, lam=.62):
     if name not in adj:
         ns = g['src'].max() + 1; P = np.zeros((ns, 3)); N = np.zeros((ns, 3)); P[g['src']] = g['p']; N[g['src']] = g['n']; T = g['src'][g['t']]; key = np.round(np.c_[P * 1500, N * 2.2]).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel(); nw = inv.max() + 1; e = np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); i, j = inv[e[:, 0]], inv[e[:, 1]]; q = i != j; i, j = i[q], j[q]
         Nw = np.zeros((nw, 3)); np.add.at(Nw, inv, N); Nw /= np.maximum(np.linalg.norm(Nw, axis=1, keepdims=True), 1e-9); w = np.exp(-(1 - (Nw[i] * Nw[j]).sum(1)) * 7); A = coo_matrix((np.r_[w, w], (np.r_[i, j], np.r_[j, i])), shape=(nw, nw)).tocsr(); adj[name] = inv, nw, A
-    inv, nw, A = adj[name]; L = L[:len(inv)]; c = np.maximum(np.bincount(inv, minlength=nw), 1); w = np.stack([np.bincount(inv, L[:, k], nw) / c for k in range(3)], 1); lum = w.mean(1); d = np.maximum(np.asarray(A.sum(1)).ravel(), 1e-6); hid = lum < .06 * (A @ lum) / d
+    inv, nw, A = adj[name]; L = L[:len(inv)]; c = np.maximum(np.bincount(inv, minlength=nw), 1); w = np.stack([np.bincount(inv, L[:, k], nw) / c for k in range(3)], 1); lum = w.mean(1); d = np.maximum(np.asarray(A.sum(1)).ravel(), 1e-6); hid = (lum < .06 * (A @ lum) / d) | (lum < .035 * np.median(lum[lum > 1e-4]) if (lum > 1e-4).any() else False)
     if hid.any():
         w[hid] = 0
         for _ in range(40):
@@ -50,7 +63,8 @@ for out, obs in (('bay', ('pier', 'window')), ('bayTop', ('upper', 'dome'))):
     ns = H(*obs); merge(out, ns, [[f"L|{n.split('.')[0]}|{n.split('.')[1]}|{k}" for n in ns] for k in range(NB)], [half if n.split('.')[0] in ('window', 'upper') else 0 for n in ns])
 ns = H('ring'); merge('ring', ns, [[f"L|ring|{n.split('.')[1]}|0" for n in ns]])
 items, seen = [], {}
-for p in PL['items']: seen.setdefault(p['mesh'], []).append(p)
+for p in PL['items']:
+    if p['mesh'] != 'bench': seen.setdefault(p['mesh'], []).append(p)                                # a stand-in that only casts its shadow in the baked light: the bench itself is modelled with the piano (tools/blender/bench.py)
 for mesh, ps in seen.items():
     ns = [n for n in geo if n.startswith(f'item:{mesh}.') and n.split('.')[1] not in FX]
     if ns: merge(mesh, ns, [[f"L|item|{n.split('.')[1]}|{p['id']}" for n in ns] for p in ps])

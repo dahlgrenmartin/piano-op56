@@ -47,7 +47,7 @@ def plinth(name, hx, hy, H, body, rel=None):
         a, b = (hx, hy) if k % 2 == 0 else (hy, hx); frame(f'{name}.gilt', -a - .001, -b + .07, b - .07, .41, H - .26, M=M)
         if rel and k in rel: rect(f'{name}.relief', -a - .003, -b + .085, b - .085, .425, H - .275, *(((1.05, .47), (1.97, 1.10)) if (b * 2) > (H - .68) * 1.15 else ((1.45, 1.17), (1.97, 1.69))), (14, 10), M)
 plinth('plinthA', .60, .64, 1.16, 'stone', (0, 1, 3)); plinth('plinthB', .41, .41, 1.06, 'rosso'); plinth('herm', .20, .20, 1.34, 'rosso')
-# ------------------------------------------------------------------------------------------------ concert bench: tufted leather, scissor frame, turned knobs
+# ------------------------------------------------------------------------------------------------ concert bench: only a stand-in, so that the baked light knows its shadow. The real one is modelled in bench.py
 def bench():
     HX, HY, Z0, TH = .170, .285, .415, .080; nx, ny = 58, 96; U, V = np.meshgrid(np.linspace(-1, 1, nx), np.linspace(-1, 1, ny), indexing='ij'); pw = lambda t: np.sign(t) * np.abs(t) ** .86; X, Y = pw(U) * HX, pw(V) * HY; e = (1 - np.abs(U) ** 5) ** .42 * (1 - np.abs(V) ** 7) ** .42; H = TH * (.62 + .38 * (1 - U ** 2) * (1 - V ** 2) * .9); B = [(i * .108, j * .114 + (0 if i % 2 == 0 else .057)) for i in (-1, 0, 1) for j in range(-3, 4) if abs(j * .114 + (0 if i % 2 == 0 else .057)) < HY - .045]; dep = np.zeros_like(X)
     for bx, by in B: q = np.hypot(X - bx, Y - by); dep += .030 * np.exp(-(q / .020) ** 1.5) + .010 * np.exp(-(q / .045) ** 2)

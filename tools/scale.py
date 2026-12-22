@@ -122,8 +122,8 @@ def outline(offset=0.0, step=6.0):
     return q
 
 # ---------------------------------------------------------------- bridges
-def bridge_line(lo, hi, ext=(26, 26)):
-    ss = [s for s in strings() if lo <= s['n'] <= hi]
+def bridge_line(lo, hi, ext=None):
+    ext = ext or ((26, 26) if lo > 20 else (26, 50)); ss = [s for s in strings() if lo <= s['n'] <= hi]        # the bass bridge runs on until its last pins stand on the full height
     P = []
     for n in range(lo, hi + 1):
         g = [s for s in ss if s['n'] == n]
