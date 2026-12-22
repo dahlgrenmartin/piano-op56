@@ -40,9 +40,11 @@ At run time the bake says how much light arrives and the captured room says from
 
 ## Frame
 
-Shadow map with penumbra, planar mirrors for the floor and for whichever side of the lid the camera sees (it follows the lid when that is taken off), a multi-target HDR pass, ambient occlusion, short-range reflections, ray-marched sunbeams and lamp glow, temporal anti-aliasing, depth of field, dust with its own circles of confusion, bloom, a light meter that drives the iris, and a filmic output curve.
+Shadow map with penumbra, planar mirrors for the floor and for whichever side of the lid the camera sees (it follows the lid when that is taken off), a multi-target HDR pass, ambient occlusion, short-range reflections, ray-marched sunbeams and lamp glow (the evening beam fades out below the cornice, where its source would give it away), temporal anti-aliasing, depth of field, dust with its own circles of confusion, bloom, a light meter that drives the iris, and a filmic output curve.
 
-**Anti-aliasing** gathers samples over many frames. Each frame looks at the scene through a camera nudged by part of a pixel, and that nudge is taken out again when the last picture is looked up; otherwise a still view would wander by half a pixel. A thin wire that one frame misses is vouched for by the frame before, but only while it cannot have slid past this pixel, or every string would drag a ghost behind it.
+**Anti-aliasing** gathers samples over many frames. Each frame looks at the scene through a camera nudged by part of a pixel, and that nudge is taken out again when the last picture is looked up; otherwise a still view would wander by half a pixel. A thin wire that one frame misses is vouched for by the frame before, but only while it cannot have slid past this pixel, or every string would drag a ghost behind it. The lid, the front lid and the prop are followed as rigid pieces of their own, so they stay as clean while they move as when they rest.
+
+Whatever is sampled a little per frame needs a sequence that spreads evenly over any run of frames. The polished floor draws its blurred reflection from an R2 sequence, shifted per pixel; the usual interleaved noise nearly repeats every five frames there and left a fine comb.
 
 **Depth of field** uses a real lens: focal length on a 24 mm tall gate, aperture and focus distance give the blur. Large discs are gathered at half size in two layers: the foreground with the share of the aperture it covers, and the background alone, which is also filled in behind the foreground. Kept in one layer, a bright string would shine out of the wood beside it. Small discs are gathered at full size, where the anti-aliased mix on a sharp outline is kept, so a black lid against a bright window stays smooth.
 
@@ -53,6 +55,8 @@ Before the curtain rises everything is drawn once in every light, because driver
 ## Film
 
 Nineteen shots over twenty-four bars of 3.25 s, D minor to D major at bar 17. `src/film/Director.ts` holds the shots, `src/audio/score.ts` the music; both read one clock, and each key is set moving early enough that hammer and sound coincide. The picture is 2.39:1, and captions stand in the lower bar, clear of the instrument.
+
+**Loudness.** A piano alone would sit far below the film, where strings carry it, so every score brings its own level and all four pieces come out about equally loud (-20 to -23 LUFS). The level belongs to the note, not to the master: what already rings does not swell when a piece ends. Many keys at once add up to 9 dB more than full scale. A look-ahead limiter (`src/audio/limiter.worklet.js`) sees each peak 6 ms before it arrives and turns the level down along a smooth curve, to -1.1 dBFS at most. A compressor cannot do this: it reacts after the strike, and the strike is the peak. `tools/check_audio.html` renders the hardest cases offline and measures them.
 
 | Seconds | Lens | Shot |
 |---|---|---|

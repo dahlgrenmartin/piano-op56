@@ -67,12 +67,13 @@ python tools/textures/pack.py && python tools/midi.py      # MIDI files from Mut
 node tools/build-assets.mjs                          # quantise + meshopt into two packs
 ```
 
-Three checks catch what the eye notices late:
+Four checks catch what eye and ear notice late:
 
 ```
 python tools/check_coplanar.py                       # no two parts share a surface (z-fighting)
 blender -P tools/blender/contact.py                  # every part is fastened to its neighbour
 python tools/check_uv.py                             # no texture is smeared
+# and with `npm run dev` running, /tools/check_audio.html: nothing clips, all pieces are about equally loud
 ```
 
 Every push to `main` is built and published to GitHub Pages by `.github/workflows/pages.yml`.

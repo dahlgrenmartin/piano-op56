@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sound check</title>
+<!-- Renders the instrument's own sound engine offline and measures what would reach the sound card.
+     Start `npm run dev`, then open http://localhost:5656/tools/check_audio.html. Everything has to pass: no peak above -1 dBFS, all pieces about equally loud, no audible distortion. -->
+<style>body { font: 15px/1.6 system-ui; margin: 3rem auto; max-width: 60rem } td, th { text-align: left; padding: .2rem 1.5rem .2rem 0; font-variant-numeric: tabular-nums } .bad { color: #b00 }</style>
+<h1>Sound check</h1><p id="state">Rendering…</p><table id="t"><tr><th>What<th>Peak, dBFS<th>Loudness, LUFS<th>Result</table>
+<script type="module">
+import { Sound } from '/src/audio/Audio.ts';
+import { Player, filmScore, pieceScore } from '/src/audio/score.ts';
+import limiterUrl from '/src/audio/limiter.worklet.js?url';
+
+const Live = window.AudioContext, SR = 48000, mute = { press() {}, release() {}, releaseAll() {}, pedalT: [0, 0, 0] }, db = x => 20 * Math.log10(Math.max(x, 1e-6));
+/** the real engine on an offline context that claims to be running, with its clock turned by hand */
+async function render({ score, from = 0, to, notes }) {
+  const end = to ?? score.length + 3, off = new OfflineAudioContext(2, Math.ceil((end - from) * SR), SR); let now = 0;
+  Object.defineProperty(off, 'state', { get: () => 'running' }); Object.defineProperty(off, 'currentTime', { get: () => now }); window.AudioContext = function () { return off; }; const s = new Sound(); window.AudioContext = Live; await s.load('/assets/');
+  if (score) { const p = new Player(mute, s); p.start(score, from); for (let i = 0; i / 60 < end - from; i++) { now = i / 60; p.update(1 / 60); } }
+  else for (const [t, k, m, v] of notes) { now = Math.max(0, t - .01); if (k === 'on') s.down(m, v, t); else if (k === 'off') s.up(m, t); else s.setPedal(!!m, t); }
+  now = 0; return OfflineAudioContext.prototype.startRendering.call(off);
+}
+const peak = b => { let p = 0; for (let c = 0; c < 2; c++) for (const x of b.getChannelData(c)) p = Math.max(p, Math.abs(x)); return db(p); };
+/** integrated loudness, ITU-R BS.1770 */
+async function lufs(b) {
+  const o = new OfflineAudioContext(2, b.length, SR), s = o.createBufferSource(), a = o.createBiquadFilter(), c = o.createBiquadFilter(); s.buffer = b; a.type = 'highshelf'; a.frequency.value = 1500; a.gain.value = 4; c.type = 'highpass'; c.frequency.value = 38; c.Q.value = -6; s.connect(a).connect(c).connect(o.destination); s.start();
+  const q = await o.startRendering(), L = q.getChannelData(0), R = q.getChannelData(1), n = SR * .4, z = []; for (let i = 0; i + n <= L.length; i += n / 4) { let e = 0; for (let j = i; j < i + n; j++) e += L[j] * L[j] + R[j] * R[j]; z.push(e / n); }
+  const k = x => -.691 + 10 * Math.log10(x), mean = l => l.reduce((x, y) => x + y, 0) / l.length, g = z.filter(x => k(x) > -70), m = mean(g); return k(mean(g.filter(x => k(x) > k(m) - 10)));
+}
+/** share of a pure tone, twice full scale, that comes out as something else */
+async function distortion(hz) {
+  const o = new OfflineAudioContext(2, SR * 3, SR); await o.audioWorklet.addModule(limiterUrl); const s = o.createOscillator(), g = o.createGain(), l = new AudioWorkletNode(o, 'limiter', { channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2] }); s.frequency.value = hz; g.gain.value = 2; s.connect(g).connect(l).connect(o.destination); s.start();
+  const d = (await o.startRendering()).getChannelData(0).subarray(SR * 2), N = d.length; let a = 0, b = 0, e = 0; for (let i = 0; i < N; i++) { const w = 2 * Math.PI * hz * i / SR; a += d[i] * Math.cos(w); b += d[i] * Math.sin(w); e += d[i] * d[i]; } const f = (a * a + b * b) * 2 / N; return 100 * Math.sqrt(Math.max(e - f, 0) / f);
+}
+const chord = v => [36, 43, 48, 52, 55, 60, 64, 67, 72, 76].map(m => [.1, 'on', m, v]), run = (n, gap, v) => [[.05, 'pedal', 1], ...Array.from({ length: n }, (_, i) => [.1 + i * gap, 'on', 21 + Math.round(i * 87 / (n - 1)), v])];
+const jobs = [['One note', { notes: [[.1, 'on', 60, .6], [3, 'off', 60]], to: 5 }], ['Ten notes at once', { notes: chord(.6), to: 6 }], ['Ten notes at once, as hard as they go', { notes: chord(.95), to: 6 }], ['24 notes in 1.7 s, pedal down', { notes: run(24, .07, .6), to: 8 }], ['All 88 keys in 2 s, as hard as they go, pedal down', { notes: run(88, .0227, .95), to: 8 }], ['Prelude for Opus 56', { score: filmScore() }, 1], ['Prelude in C', { score: pieceScore('bach') }, 1], ['Gymnopédie No. 1', { score: pieceScore('satie') }, 1], ['Clair de lune', { score: pieceScore('debussy') }, 1]];
+const row = (name, p, l, ok) => { const r = document.getElementById('t').insertRow(); [name, p, l, ok ? 'pass' : 'FAIL'].forEach(x => (r.insertCell().textContent = x)); if (!ok) r.className = 'bad'; return ok; };
+const out = (window.sound = { done: false, rows: [], ok: true });
+for (const [name, job, piece] of jobs) { const b = await render(job), p = peak(b), l = await lufs(b), ok = p <= -1 && (!piece || (l > -23.5 && l < -19.5)); out.rows.push([name, +p.toFixed(2), +l.toFixed(1), ok]); out.ok = row(name, p.toFixed(1), l.toFixed(1), ok) && out.ok; }
+for (const hz of [55, 440]) { const d = await distortion(hz), ok = d < 1; out.rows.push([`${hz} Hz at +6 dBFS: distortion %`, +d.toFixed(3), null, ok]); out.ok = row(`${hz} Hz tone at +6 dBFS`, `${d.toFixed(2)} % distortion`, '', ok) && out.ok; }
+out.done = true; document.getElementById('state').textContent = out.ok ? 'Everything passes.' : 'Something is wrong, see below.';
+</script>

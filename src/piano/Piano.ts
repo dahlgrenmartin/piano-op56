@@ -164,8 +164,11 @@ export class Piano {
       if (ch) { p.mesh.instanceMatrix.needsUpdate = true; p.off.needsUpdate = true; } p.mesh.visible = !p.hide && !(this.iso >= .999 && !MECH.has(p.group)) && (!this.only || this.only.has(p.group));
     }
     const se = EX.strings, eS = this.over.strings ?? this.explode, tw = sat((eS - se[1]) / (se[2] - se[1])); this.strings.setOffset(0, 0, se[0][2] * ease(tw) + (eS > 0 ? this.raise * R * ss(0, .55, eS) : 0), this.iso, this.isoNote); for (const m of this.strings.meshes) m.visible = !this.only || this.only.has('strings');
-    Object.assign(L, { e: this.explode, iso: this.iso, lid: this.lid, ped: this.pedal[0] * 7 + this.pedal[1] * 3 + this.pedal[2], n: this.isoNote });
+    this.track(); Object.assign(L, { e: this.explode, iso: this.iso, lid: this.lid, ped: this.pedal[0] * 7 + this.pedal[1] * 3 + this.pedal[2], n: this.isoNote });
   }
+  /** what turns as one piece when the lid opens: front lid, main lid, prop. A box in its own space and its pose in the world, for the temporal resolve to follow */
+  readonly movers = ([['lidFlap', [.01, .012, .006]], ['lidMain', [.01, .012, .014]], ['lidProp', [.004, .004, .024]]] as [string, V3][]).map(([name, pad]) => ({ name, pad: new THREE.Vector3(...pad), box: new THREE.Box3(), m: new THREE.Matrix4() }));
+  private track() { for (const v of this.movers) { const M = this.byName.get(v.name)!.mesh; if (v.box.isEmpty()) { if (!M.geometry.boundingBox) M.geometry.computeBoundingBox(); v.box.copy(M.geometry.boundingBox!).expandByVector(v.pad); } M.getMatrixAt(0, v.m); v.m.premultiply(this.root.matrixWorld); } }
   private lidPl = new THREE.Plane(); private lidBox = new THREE.Box3(); private lidFr = new THREE.Frustum(); lidTop = false;
   /** the side of the lid that faces the camera, in world space, for its mirror (null when the lid is hidden or out of the picture). It follows the lid when that leaves the instrument. `lidTop` says which side it is, `lidAway` that it hangs in the hall by itself */
   get lidAway() { return !this.assembled; }

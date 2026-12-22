@@ -25,12 +25,13 @@ if os.path.exists(G + 'light_cove.npz'):
             w = lean(n, g) if n.count('|') == 2 else 1.; S[n] = S[n].astype(np.float32) + LC[n].astype(np.float32) * k * (w if np.isscalar(w) else w[:len(LC[n])]) * np.array(tint, np.float32)
 adj = {}
 def smooth(name, L, it=3, lam=.62):
-    """edge-aware diffusion over the welded surface; buried (black) vertices take the light of their neighbours"""
+    """edge-aware diffusion over the welded surface; buried (black) vertices take the light of their neighbours. The consoles of the dome end two centimetres inside
+    the wall, where the bake looks out into daylight: those vertices count as buried too"""
     g = geo[name]; L = np.nan_to_num(L.astype(np.float64))
     if name not in adj:
         ns = g['src'].max() + 1; P = np.zeros((ns, 3)); N = np.zeros((ns, 3)); P[g['src']] = g['p']; N[g['src']] = g['n']; T = g['src'][g['t']]; key = np.round(np.c_[P * 1500, N * 2.2]).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel(); nw = inv.max() + 1; e = np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); i, j = inv[e[:, 0]], inv[e[:, 1]]; q = i != j; i, j = i[q], j[q]
-        Nw = np.zeros((nw, 3)); np.add.at(Nw, inv, N); Nw /= np.maximum(np.linalg.norm(Nw, axis=1, keepdims=True), 1e-9); w = np.exp(-(1 - (Nw[i] * Nw[j]).sum(1)) * 7); A = coo_matrix((np.r_[w, w], (np.r_[i, j], np.r_[j, i])), shape=(nw, nw)).tocsr(); adj[name] = inv, nw, A
-    inv, nw, A = adj[name]; L = L[:len(inv)]; c = np.maximum(np.bincount(inv, minlength=nw), 1); w = np.stack([np.bincount(inv, L[:, k], nw) / c for k in range(3)], 1); lum = w.mean(1); d = np.maximum(np.asarray(A.sum(1)).ravel(), 1e-6); hid = (lum < .06 * (A @ lum) / d) | (lum < .035 * np.median(lum[lum > 1e-4]) if (lum > 1e-4).any() else False)
+        Nw = np.zeros((nw, 3)); np.add.at(Nw, inv, N); Nw /= np.maximum(np.linalg.norm(Nw, axis=1, keepdims=True), 1e-9); w = np.exp(-(1 - (Nw[i] * Nw[j]).sum(1)) * 7); A = coo_matrix((np.r_[w, w], (np.r_[i, j], np.r_[j, i])), shape=(nw, nw)).tocsr(); r_ = np.hypot(P[:, 0], P[:, 1]); adj[name] = inv, nw, A, (r_ > 9.757) & (P[:, 2] > 12.6) & (P[:, 2] < 13.5) & (name == 'dome.stucco')
+    inv, nw, A, out = adj[name]; L = L[:len(inv)]; L[out[:len(L)]] = 0; c = np.maximum(np.bincount(inv, minlength=nw), 1); w = np.stack([np.bincount(inv, L[:, k], nw) / c for k in range(3)], 1); lum = w.mean(1); d = np.maximum(np.asarray(A.sum(1)).ravel(), 1e-6); hid = (lum < .06 * (A @ lum) / d) | (lum < .035 * np.median(lum[lum > 1e-4]) if (lum > 1e-4).any() else False)
     if hid.any():
         w[hid] = 0
         for _ in range(40):

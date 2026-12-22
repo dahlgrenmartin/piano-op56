@@ -5,7 +5,7 @@ import { fetchBytes } from './pack';
 type On = ((n: number) => void) | undefined;
 export interface Tex { g: THREE.DataArrayTexture; s: THREE.DataArrayTexture; w: THREE.DataArrayTexture; v: THREE.DataArrayTexture; c: THREE.DataArrayTexture; d: THREE.DataArrayTexture; p: THREE.DataArrayTexture; mask: THREE.Texture; plate: THREE.Texture; relief: THREE.DataTexture; skyGolden: THREE.Texture; skyEvening: THREE.Texture; studio: THREE.Texture; floorAO: THREE.Texture }
 
-const bitmap = async (url: string, on: On, flip = true, size?: number) => createImageBitmap(new Blob([await fetchBytes(url, on)], { type: 'image/avif' }), { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(size ? { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' as const } : {}) });
+const bitmap = async (url: string, on: On, flip = true, size?: number) => createImageBitmap(new Blob([await fetchBytes(url, on)], { type: 'image/avif' }), { imageOrientation: flip ? 'flipY' : 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(size ? { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' as const } : {}) });
 function pixels(b: ImageBitmap) { const c = new OffscreenCanvas(b.width, b.height), x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(b, 0, 0); const d = x.getImageData(0, 0, b.width, b.height).data; b.close(); return d; }
 
 export async function texture(url: string, o: { srgb?: boolean; repeat?: boolean; flipY?: boolean; aniso?: number; mip?: boolean; rg?: boolean; size?: number } = {}, on?: On) {
