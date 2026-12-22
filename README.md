@@ -40,14 +40,21 @@ tools        everything that generates public/assets (Python + headless Blender)
 The generated assets live in `public/assets`, so the tools are only needed to change the model. They write intermediates to `.cache/`:
 
 ```
+python tools/fetch.py                                # scans, HDRIs, furniture, sculpture (public domain and CC0)
 python tools/export_layout.py                        # string scale and key layout
 python tools/plate/plate_sdf.py                      # cast-iron plate as a signed distance field
 blender -b --factory-startup -P tools/blender/piano.py
+blender -b --factory-startup -P tools/blender/uv_atlas.py
+blender -b --factory-startup -P tools/blender/tiles.py
+python tools/textures/painter.py                     # Substance 3D Painter 12, started with --enable-remote-scripting
+blender -b --factory-startup -P tools/blender/plate_pass.py && python tools/textures/plate_mask.py
 blender -b --factory-startup -P tools/blender/occlusion.py
-blender -b --factory-startup -P tools/blender/hall.py
-blender -b --factory-startup -P tools/blender/hall_light.py -- bake 256   # samples per pixel
-python tools/prep_hall.py && python tools/textures/make.py && python tools/midi.py   # MIDI files from Mutopia go in .cache/midi
+# the hall: run ornament, statues, drapes, hall and dressing (tools/blender/*.py) the same way, then
+blender -b .cache/geo/hall.blend -P tools/blender/hall_light.py -- bake golden 256     # samples; once more with evening
+blender -b .cache/geo/hall.blend -P tools/blender/hall_export.py
+python tools/textures/pack.py && python tools/prep_hall.py && python tools/midi.py      # MIDI files from Mutopia go in .cache/midi
 node tools/build-assets.mjs                          # quantise + meshopt into two packs
+python tools/check_coplanar.py                       # proves that no two parts share a surface (z-fighting)
 ```
 
 ## Credits
@@ -55,7 +62,9 @@ node tools/build-assets.mjs                          # quantise + meshopt into t
 - Piano samples: [Salamander Grand Piano](https://sfzinstruments.github.io/pianos/salamander) by Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Thirty notes, re-encoded.
 - Scores: Satie *Gymnopédie No. 1*, Bach *Prelude in C* (WTC I), Debussy *Clair de lune*, public-domain engravings from the [Mutopia Project](https://www.mutopiaproject.org/) by Evin Robertson, Tobias Erbsland and Keith OHara.
 - Film music, *Prelude for Opus 56*: written for this piece (`src/audio/score.ts`).
-- Surface scans: [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), CC0.
+- Sculpture: plaster casts from the Royal Cast Collection, scanned by [SMK, the National Gallery of Denmark](https://open.smk.dk), public domain.
+- Stone, wood and cloth scans: [ambientCG](https://ambientcg.com). HDRIs (*gothic_manor_01*, *sunset_fairway*, *studio_small_09*), chandelier and furniture: [Poly Haven](https://polyhaven.com). All CC0.
+- Wear, dust and fingerprint maps: made in Substance 3D Painter.
 - Typefaces: Italiana and Jost in the interface, Cinzel and Bodoni Moda on the instrument, all SIL Open Font License. Licence texts sit next to the font files.
 
 The maker "Opus 56" is fictional. The film is a homage to the *Westworld* title sequence; it uses none of its footage, models or music.

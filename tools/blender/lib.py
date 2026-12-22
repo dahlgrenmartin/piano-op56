@@ -150,7 +150,7 @@ def screw(name, head_r, head_h, shank_r, length, style='oval', pitch=1.2, slot=N
     if style == 'oval':  prof = [(0, 0), (head_r * .96, 0), (head_r, head_h * .16)] + [(head_r * math.cos(t), head_h * (.16 + .84 * math.sin(t))) for t in np.linspace(.12, math.pi / 2, 7)]
     elif style == 'cheese': prof = rprof([(0, 0), (head_r, 0), (head_r, head_h), (0, head_h)], head_h * .22)
     elif style == 'csk': prof = [(0, -head_h * .9), (shank_r, -head_h * .9), (head_r, 0), (head_r * .9, head_h * .16), (head_r * .5, head_h * .26), (0, head_h * .3)]
-    h = lathe(name + '_h', prof, 20); sw = slot or head_r * .24; top = max(p[1] for p in prof)
+    h = lathe(name + '_h', prof, 36 if head_r > 6 else 24); sw = slot or head_r * .24; top = max(p[1] for p in prof)
     h = boolean(h, [box('cut', (head_r * 3, sw, top * .9), (0, 0, top * (1.0 if style != 'csk' else 1.1)))])
     t = thread(name + '_t', shank_r, pitch, -length, -length * .32, seg=9); s = lathe(name + '_s', [(shank_r * .98, -length * .33), (shank_r * .98, 0.05)], 10)
     n_head = len(h.data.polygons); ob = join(name, [h, t, s]); ob['headFaces'] = n_head; return ob

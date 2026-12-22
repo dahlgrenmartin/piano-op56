@@ -1,108 +1,203 @@
-// Physical materials for the instrument. MeshPhysicalMaterial supplies the BRDF; everything around it is replaced:
-// parallax-corrected dual environment, directional occlusion volume, PCSS shaft light, G-buffer outputs and per-substance micro detail.
+// Materials for the instrument, layered the way a texture artist builds them: base, grain, patina, edge wear, cavity grime, scratches, prints, dust.
+// MeshPhysicalMaterial supplies the BRDF. Everything around it is ours: the hall captured as light, a second capture from inside the case,
+// a visibility volume that decides which of the two a ray meets, the sun through two shadow maps, and G-buffer outputs.
 import * as THREE from 'three';
-import { FLOOR_PATTERN, SCENE, U } from './glsl';
+import type { Tex } from './assets';
+import { FLOOR_LITE, FLOOR_PATTERN, GRUNGE, SCENE, U } from './glsl';
 
-export type Tex = Record<'marble_white' | 'marble_white_r' | 'marble_black' | 'marble_grey' | 'spruce' | 'spruce_h' | 'felt_n' | 'felt_h' | 'cast_n' | 'micro' | 'streak' | 'maple' | 'maple_n' | 'walnut', THREE.Texture>;
+export interface Spec { color: [number, number, number]; metal?: number; rough: number; sheen?: [number, number, number]; sheenRough?: number; ior?: number; code?: string; coat?: [number, number]; defines?: string[] }
 
-interface Spec {
-  color: [number, number, number]; metal?: number; rough: number; map?: keyof Tex; mapGain?: number; normal?: keyof Tex; nScale?: number; scale?: number; nTile?: number;
-  sheen?: [number, number, number]; sheenRough?: number; ior?: number; code?: string; clear?: number; kind?: 'lacquer' | 'metal' | 'wood' | 'felt' | 'key';
-}
-// `code` runs after the base maps are read. In scope: c (albedo), r (roughness), m (metalness), N offsets via nAdd (tangent xy), uvm (metres), P (piano space, m)
+// ---- layers ---------------------------------------------------------------------------------------------------------------
+// In scope for `code`: c albedo, r roughness, m metalness, uvm (metres), P / pn position and normal in the assembled piano, vLoc / vLN in the part itself,
+// wE worn edge, wA cavity (1 open), up (faces the ceiling), v1 a random number per copy
+const LAYERS = /* glsl */`
+float wE = 0., wA = 1., v1 = .5, up = 0.; vec2 TU, TX, TY;
+void plane(vec3 q, vec3 n){ vec3 a = abs(n), x = dFdx(q), y = dFdy(q); if (a.z >= max(a.x, a.y)) { TU = q.xy; TX = x.xy; TY = y.xy; } else if (a.x > a.y) { TU = q.yz; TX = x.yz; TY = y.yz; } else { TU = q.xz; TX = x.xz; TY = y.xz; } TU += h22(vec2(vInst, 3.7)) * 3.; }
+vec3 tG(float l, float k){ return textureGrad(uG, vec3(TU * k, l), TX * k, TY * k).rgb; }
+vec3 tS(float l, float k){ vec3 t = textureGrad(uS, vec3(TU * k, l), TX * k, TY * k).rgb; return vec3(t.rg * 2. - 1., t.b); }
+vec3 bend(vec3 N, vec2 d, vec2 a, vec2 b){ vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), bp = cross(py, N), ap = cross(N, px), T = bp * a.x + ap * b.x, B = bp * a.y + ap * b.y; float q = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20)); return normalize(N + T * q * d.x + B * q * d.y); }
+/** bare metal that has been handled for years. k tiles per metre, scr scratches, tar tarnish of colour tc, dirt in the corners */
+vec2 metalWear(inout vec3 c, inout float r, inout float m, float k, float scr, float tar, vec3 tc, float dirt){
+  vec3 a = tG(0., k), b = tG(1., k * .43), d = tG(2., k * 1.3); float t = clamp(smoothstep(.30, .85, b.r + (1. - wA) * .45) * .75 + b.g * .35, 0., 1.) * tar;
+  c = mix(c, c * tc, t); r += t * .15 + a.r * .11 + b.g * .07 + (d.r - .5) * .06; float s = a.g * scr; r += s * .20; c *= 1. - s * .16;
+  float w = wE * smoothstep(.15, .75, d.g * .6 + d.b * .5 + .25); c = mix(c, min(c * 1.22 + .02, vec3(.97)), w * .7); r = mix(r, .27, w * .55);
+  float g = clamp((1. - wA) * 1.35 * (.45 + b.r) - .12, 0., 1.) * dirt + a.b * a.b * up * .35 * uDust; c = mix(c, vec3(.042, .032, .022), g * .82); r = mix(r, .78, g * .75); m *= 1. - g * .7; return vec2(a.g - .15, d.r - .5) * vec2(.05 * scr, .03); }
+`;
+const metal = (k: number, scr: number, tar: number, tc: string, dirt: number, extra = '') => /* glsl */`{ plane(vLoc, vLN); vec2 nd = metalWear(c, r, m, ${k.toFixed(2)}, ${scr.toFixed(2)}, ${tar.toFixed(2)}, ${tc}, ${dirt.toFixed(2)}); normal = bend(normal, nd, TX, TY); ${extra} }`;
+/** wood layer l at `k` tiles per metre, per-copy offset, pores and tone; `own` replaces the scan's roughness by a finish */
+const wood = (l: number, k: number, n: number, rough: number, extra = '') => /* glsl */`{ vec2 u = uvm * ${k.toFixed(2)} + h22(vec2(vInst, 1.3)); vec3 w = texture(uW, vec3(u, ${l}.)).rgb, q = texture(uV, vec3(u, ${l}.)).rgb; float l0 = lumi(w); c *= w; r = ${rough.toFixed(3)} + (q.b - .5) * .34; normal = bend(normal, (q.rg * 2. - 1.) * ${n.toFixed(3)}, dFdx(uvm), dFdy(uvm)); c *= mix(vec3(.88, .85, .80), vec3(1.07, 1.05, 1.02), v1);
+  plane(vLoc, vLN); vec3 a = tG(0., 5.), b = tG(1., 2.1), d = tG(2., 6.3); float hold = wE * smoothstep(.2, .8, b.r + d.b * .5); c = mix(c, c * vec3(.62, .52, .42), hold * .5); r = mix(r, r * .74, hold * .6); c *= 1. - a.g * .14; c = mix(c, c * vec3(.80, .74, .66), smoothstep(.45, .95, b.r) * .35); float g = clamp((1. - wA) * 1.2 - .1, 0., 1.); c = mix(c, vec3(.05, .036, .024), g * .55); r = mix(r, .85, g * .5); ${extra} }`;
+const plies = (n: number) => /* glsl */`float k_ = P.z * ${n.toFixed(1)}, f_ = fract(k_), pl = smoothstep(0., .07, f_) * smoothstep(1., .93, f_) + smoothstep(.55, .85, abs(pn.z)); pl = min(pl, 1.); float id_ = h12(vec2(floor(k_), 1.7)); c *= mix(vec3(.30, .21, .15), vec3(1.), pl) * mix(.74, 1.12, mix(id_, .6, smoothstep(.55, .85, abs(pn.z))));`;
+/** felt: matted fibre at two scales, bobbles, dust and moth-grey age */
+const felt = (n: number, dustK: number, extra = '') => /* glsl */`{ plane(vLoc, vLN); vec3 a = tS(0., 26.), b = tS(0., 9.); float h = a.b * .6 + b.b * .4; normal = bend(normal, (a.rg * .75 + b.rg) * ${n.toFixed(2)}, TX, TY); c *= .55 + .85 * h; vec3 q = tG(1., 1.9), s = tG(0., 3.1); c = mix(c, c * vec3(.80, .77, .72), smoothstep(.35, .9, q.r) * .5); c *= mix(1., .62, clamp((1. - wA) * 1.2, 0., 1.)); float lint = smoothstep(.55, .95, s.b) * ${dustK.toFixed(2)} * uDust * (.35 + .65 * up); c = mix(c, vec3(.42, .40, .36), lint * .5); ${extra} }`;
+
+// Piano lacquer: polishing swirls, a wiped haze, prints where hands go, dust that settles and collects, soft worn arrises. Ivory and walnut finishes share every layer.
 const LACQ = /* glsl */`{
-  { float fd = dot(P, uFinP.xyz) + uFinP.w + (vnoise(P * 22.) - .5) * .05; float fk = fd > 0. ? uFin.x : uFin.y; if (fk > .5) { vec3 wl = texture2D(uWal, uvm * vec2(1.15, .8)).rgb; c = fk < 1.5 ? vec3(.56, .545, .51) : pow(wl, vec3(1.75)) * vec3(.46, .315, .215); } totalEmissiveRadiance += exp(-abs(fd) * 80.) * uFin.z * vec3(1., .93, .82) * .9; }
-  vec4 mc = texture2D(uMicro, uvm * 1.35), mc2 = texture2D(uMicro, uvm.yx * 3.1 + .37); float sc = mc.r + mc2.r * .5;
-  r += sc * .055 + mc.g * .035 * smoothstep(.2, .9, vnoise(P * 3.)) ; float dust = max(mc.b, mc2.b * .7) * uDust * smoothstep(.55, 1., wn.y); c += vec3(.05, .048, .045) * dust; r = mix(r, .8, dust * .6);
-  nAdd += (vec2(sc) - .02) * .012 * vec2(sin(uvm.x * 90.), cos(uvm.y * 70.)); nAdd += (vec2(vnoise(P * 34.), vnoise(P * 34. + 9.)) - .5) * .0022; }`;
-const METAL = (k: number, tarnish = .5) => /* glsl */`{ float st = texture2D(uStreak, uvm * 9.).r - .5; vec4 mc = texture2D(uMicro, uvm * 4.); float t = vnoise(P * 60.) * .6 + vnoise(P * 17.) * .4; r += st * ${k.toFixed(3)} + mc.r * .10 + mc.g * .10; c *= mix(vec3(1.), vec3(.86, .80, .74), t * ${tarnish.toFixed(2)}); }`;
-const WOODV = /* glsl */`{ float v = h12(vec2(vInst * 7.13, 3.1)); c *= mix(vec3(.90, .87, .83), vec3(1.06, 1.05, 1.03), v); }`;
-const LAM = (ply: number) => /* glsl */`{ float k = P.z * ${ply.toFixed(1)}; float l = fract(k), e = smoothstep(.0, .06, l) * smoothstep(1., .94, l); float id = h12(vec2(floor(k), 1.7)); c *= mix(vec3(.36, .28, .22), vec3(1.), e) * mix(.78, 1.1, id); }`;
+  float wn_ = 0.; { float fd = dot(P, uFinP.xyz) + uFinP.w + (vnoise(P * 22.) - .5) * .05, fk = fd > 0. ? uFin.x : uFin.y; if (fk > .5) { if (fk < 1.5) c = vec3(.60, .575, .52); else {
+    // black walnut: chocolate heartwood, dark growth streaks that wander along the grain, and a light that moves inside the wood as one walks past
+    float q0 = vnoise(vec3(uvm * vec2(.8, 2.1), 3.)), q1 = vnoise(vec3(uvm.x * .7 + q0 * .8, uvm.y * 15. + q0 * 7., 7.)), q2 = vnoise(vec3(uvm.x * 1.9, uvm.y * 47. + q0 * 16., 5.)); vec3 u = vec3(uvm * vec2(1.05, 1.45) + vec2(0., q0 * .05), 2.), w_ = texture(uW, u).rgb; vec2 g_ = texture(uV, u).rg * 2. - 1.;
+    c = w_ * mix(vec3(.31, .355, .47), vec3(.84, .93, 1.12), smoothstep(.22, .74, q1 * .72 + q2 * .28));
+    vec2 dx_ = dFdx(uvm), dy_ = dFdy(uvm); vec3 T_ = normalize(dFdx(P) * dy_.y - dFdy(P) * dx_.y + 1e-9), B_ = normalize(dFdy(P) * dx_.x - dFdx(P) * dy_.x + 1e-9), v_ = normalize(cameraPosition - vWP); v_ = vec3(v_.x, -v_.z, v_.y); c *= clamp(1. + 1.5 * dot(g_ * vec2(1.6, 1.), vec2(dot(v_, T_), dot(v_, B_))) + .30 * (q0 - .5) * dot(v_, T_) * 2., .62, 1.55); wn_ = 1.; } } totalEmissiveRadiance += exp(-abs(fd) * 80.) * uFin.z * vec3(1., .93, .82) * .9; }
+  vec3 a = gr(0., uvm * 1.9), b = gr(1., uvm.yx * 1.3 + .31), d = gr(2., uvm * .83 + .53), e = gr(0., uvm.yx * .71 + .17); float body = lumi(c);
+  float hand = smoothstep(.66, .10, P.y) * smoothstep(.56, .68, P.z) + smoothstep(.55, .40, P.y) * smoothstep(1.02, 1.2, P.z), shoe = smoothstep(.22, .05, P.z);
+  r += b.b * .034 + d.b * .030 * (.35 + .65 * hand) + a.r * (.028 + .080 * hand) + a.g * (.028 + .10 * shoe) + b.r * .016;
+  float ar_ = wE * wE * wE, w = ar_ * smoothstep(.20, .90, d.g * .6 + b.r * .6); r += w * .16 + ar_ * .05; c = mix(c, body < .03 ? c + vec3(.020, .013, .009) : c * vec3(.86, .80, .72), w * .75);                          // rubbed through only on the arris itself
+  float gr_ = clamp((1. - wA) * 1.3 - .12, 0., 1.) * (.4 + .8 * b.r); c = mix(c, vec3(.030, .025, .019), gr_ * .55); r = mix(r, .62, gr_ * .6);
+  float still = up * (.30 + .70 * smoothstep(.2, 1.7, P.y)) * uDust, dst = still * (smoothstep(.30, .95, a.b) * .50 + smoothstep(.45, 1., e.b) * .55 + .10 * b.r + (1. - wA) * .5); c += vec3(.33, .305, .265) * dst * .16; r = mix(r, .72, clamp(dst * .42, 0., .8));
+  float film = (.40 + .85 * smoothstep(.15, .9, d.b)) * (.45 + .75 * b.r) * (.75 + .5 * a.r) * uDust; c += vec3(.0098, .0090, .0078) * film;                     // what hangs in the air of a hall and what the cloth leaves behind
+  normal = bend(normal, (vec2(vnoise(P * 31.), vnoise(P * 31. + 9.)) - .5) * .0042 + (vec2(vnoise(P * 9.), vnoise(P * 9. + 4.)) - .5) * .0030, dFdx(uvm), dFdy(uvm)); r += wn_ * .03; }`;
+// Bronze powder over sand-cast iron, clear-coated: rubbed ribs, glaze in the corners, rings of grime round every pin and bolt
+const PLATE = /* glsl */`{ plane(P, pn); float fl = smoothstep(.35, .75, pn.z); vec3 k = texture2D(uPlateM, vUv1).rgb; k = mix(vec3(0., mix(.55, 1., smoothstep(.0, .05, P.z - .80)), .25), k, fl);
+  vec3 s = tS(2., 5.5), s2 = tS(2., 17.), a = tG(0., 3.3), b = tG(1., 1.7), d = tG(2., 4.1); normal = bend(normal, (s.rg * .62 + s2.rg * .42) * (1. - k.r * .75), TX, TY); float gl = s2.b;
+  c *= .90 + .20 * gl; c = mix(c, c * vec3(.80, .70, .58), smoothstep(.35, .9, b.r) * .42); r += (gl - .5) * .16 + b.g * .10 + a.r * .06 - .02; c = mix(c, vec3(.93, .72, .39), k.r * smoothstep(.2, .7, d.b + .3) * .62); r = mix(r, .20, k.r * .7);
+  float g = clamp(k.b * .95 + (1. - k.g) * .55 - .06, 0., 1.); c = mix(c, vec3(.090, .058, .030), g * .80); r = mix(r, .74, g * .8); m *= 1. - g * .62; float ch = smoothstep(.72, .95, d.g) * (.3 + k.r); c = mix(c, vec3(.045, .040, .038), ch * .85); m *= 1. - ch * .5; r = mix(r, .62, ch);
+  float du = up * uDust * (smoothstep(.25, .95, a.b) * .5 + (1. - k.g) * .55 + .08); c = mix(c, vec3(.36, .325, .27), clamp(du * .34, 0., .5)); r = mix(r, .85, clamp(du * .45, 0., .6)); m *= 1. - clamp(du * .4, 0., .5); }`;
+const IVORY = /* glsl */`{ plane(vLoc, vLN); vec2 gu = vec2(vLoc.x * 34. + v1 * 7., vLoc.y * 3.1 + v1 * 3.); float g = texture(uG, vec3(gu, 2.)).r - .5; vec3 a = tG(0., 9.), b = tG(1., 3.7), d = tG(2., 7.); float play = smoothstep(-.165, -.215, vLoc.y) * up;
+  c *= mix(vec3(.955, .935, .885), vec3(1.), v1); c *= 1. + g * .07; c = mix(c, c * vec3(.94, .885, .76), smoothstep(.35, .9, b.r) * .35 + (1. - wA) * .5); r += g * .06 + b.g * .05 + b.b * .06 + a.r * (.05 + .17 * play) + d.b * .07 * play + a.g * .13; c *= 1. - a.g * .10; r -= play * .025;
+  float gm = clamp((1. - wA) * 1.4 - .15, 0., 1.); c = mix(c, vec3(.16, .115, .07), gm * .6); r = mix(r, .7, gm * .6); r += wE * .09; float du = smoothstep(.5, 1., a.b) * up * uDust * (1. - play * .7); c = mix(c, vec3(.55, .52, .46), du * .25); normal = bend(normal, vec2(g * .020, 0.) + (vec2(vnoise(vLoc * 90. + vInst), vnoise(vLoc * 90. + 7.)) - .5) * .008, TX, TY); }`;
+const EBONY = /* glsl */`{ plane(vLoc, vLN); vec2 gu = vec2(vLoc.x * 30. + v1 * 9., vLoc.y * 2.2 + vLoc.z * 9. + v1 * 5.); float g = texture(uG, vec3(gu, 2.)).r - .5; vec3 a = tG(0., 9.), b = tG(1., 3.9), q = tS(9., 14.); float play = up * smoothstep(-.13, -.20, vLoc.y);
+  c *= 1. + g * 1.5; c += vec3(.010, .007, .005) * smoothstep(.2, .5, g); r += g * .22 + b.g * .08 + a.r * .10 - play * .10 * (.5 + b.b) + a.g * .12; c = mix(c, vec3(.040, .034, .030), wE * .55); r = mix(r, .20, wE * .4); float du = smoothstep(.45, 1., a.b) * up * uDust; c = mix(c, vec3(.30, .28, .25), du * .16); normal = bend(normal, vec2(g * .07, 0.) + q.rg * .12, TX, TY); }`;
+// Wool under the string: the crown is packed hard and grooved by one, two or three wires
+const HAMMER = felt(.95, .35, /* glsl */`float nt = floor(vInst / 3.17 + .5), cr = smoothstep(-.0085, -.0004, vLoc.z), gp = nt < 13.5 ? .0035 : nt < 20.5 ? .00505 : .00436, x = vLoc.x * .95, gv = 1e3; if (nt < 8.5) gv = abs(x); else if (nt < 13.5) gv = min(abs(x - gp), abs(x + gp)); else gv = min(abs(x), min(abs(x - gp), abs(x + gp))); float gw = nt < 20.5 ? .00115 : .00052, gm = smoothstep(gw * 1.7, gw * .5, gv) * smoothstep(-.0062, -.0012, vLoc.z); c = mix(c, c * vec3(.50, .46, .42), gm * .85); c = mix(c, c * vec3(.90, .86, .78), cr * .5); r = mix(r, .55, gm * .8); normal = bend(normal, vec2(sign(fract(x / gp) - .5) * gm * .35, 0.), TX, TY); c *= mix(.80, 1.06, smoothstep(-.041, -.012, vLoc.z));`);
+
+const TARN = 'vec3(.70, .53, .37)', RUST = 'vec3(.60, .45, .34)';
 const SPECS: Record<string, Spec> = {
-  lacquer: { color: [.0042, .0042, .0046], rough: .045, ior: 1.86, code: LACQ, kind: 'lacquer' },
-  lacquerSatin: { color: [.009, .009, .0095], rough: .30, code: LACQ, kind: 'lacquer' },
-  brass: { color: [.905, .655, .305], metal: 1, rough: .17, code: METAL(.16, .75), kind: 'metal' },
-  steel: { color: [.62, .615, .61], metal: 1, rough: .23, code: METAL(.18, .4), kind: 'metal' },
-  steelBright: { color: [.74, .735, .73], metal: 1, rough: .16, code: METAL(.10, .2), kind: 'metal' },
-  steelBlue: { color: [.27, .29, .345], metal: 1, rough: .24, code: METAL(.2, .5), kind: 'metal' },
-  iron: { color: [.10, .10, .105], metal: 1, rough: .5, normal: 'cast_n', nScale: .4, nTile: 14, kind: 'metal' },
-  gold: { color: [.80, .535, .215], metal: 1, rough: .36, normal: 'cast_n', nScale: .20, nTile: 7, kind: 'metal', code: /* glsl */`{ float g = texture2D(uMicro, uvm * 5.).b, f = vnoise(P * 420.); r += (f - .5) * .10; c *= .93 + .14 * f; c = mix(c, c * vec3(.72, .60, .48), (1. - visN) * .55); c += g * .04; }` },
-  spruce: { color: [.88, .84, .78], map: 'spruce', rough: .34, scale: 2, kind: 'wood', code: /* glsl */`{ r += (1. - lumi(c)) * .12; }` },
-  spruceKey: { color: [.95, .93, .90], map: 'spruce', rough: .55, scale: 5, kind: 'wood', code: WOODV },
-  maple: { color: [.83, .73, .60], map: 'maple', normal: 'maple_n', nScale: .35, rough: .52, scale: 5, kind: 'wood', code: WOODV },
-  mapleLam: { color: [.72, .56, .40], map: 'maple', rough: .5, scale: 3, kind: 'wood', code: LAM(230) },
-  mapleDark: { color: [.34, .22, .13], map: 'maple', rough: .36, scale: 4, kind: 'wood' },
-  walnut: { color: [.40, .24, .145], map: 'walnut', rough: .46, scale: 6, kind: 'wood', code: WOODV },
-  walnutLam: { color: [.52, .34, .22], map: 'walnut', rough: .5, scale: 4, kind: 'wood', code: LAM(300) },
-  felt: { color: [.86, .84, .775], rough: 1, normal: 'felt_n', nScale: .85, nTile: 42, sheen: [.34, .33, .31], sheenRough: .55, kind: 'felt' },
-  feltRed: { color: [.36, .012, .018], rough: 1, normal: 'felt_n', nScale: .9, nTile: 38, sheen: [.40, .06, .06], sheenRough: .5, kind: 'felt' },
-  feltGreen: { color: [.018, .125, .062], rough: 1, normal: 'felt_n', nScale: .9, nTile: 38, sheen: [.05, .20, .12], sheenRough: .5, kind: 'felt' },
-  feltBlue: { color: [.075, .05, .20], rough: 1, normal: 'felt_n', nScale: .8, nTile: 42, sheen: [.12, .10, .25], sheenRough: .5, kind: 'felt' },
-  leather: { color: [.52, .355, .20], rough: .84, normal: 'felt_n', nScale: .3, nTile: 60, sheen: [.15, .12, .08], sheenRough: .6, kind: 'felt' },
-  ivory: { color: [.835, .805, .735], rough: .155, ior: 1.54, kind: 'key', code: /* glsl */`{ float g = texture2D(uStreak, uvm.yx * vec2(5., 3.)).r - .5, v = h12(vec2(vInst, 5.7)); c *= 1. + g * .055; c *= mix(vec3(.965, .955, .93), vec3(1.), v); vec4 mc = texture2D(uMicro, uvm * 3.5 + v * 7.); r += mc.r * .10 + mc.g * .11 + g * .04; }` },
-  ebony: { color: [.0125, .0112, .0105], rough: .30, kind: 'key', code: /* glsl */`{ float g = texture2D(uStreak, uvm * vec2(6., 14.)).r - .5, v = h12(vec2(vInst, 2.7)); c *= 1. + g * 1.3; r += g * .20; vec4 mc = texture2D(uMicro, uvm * 3. + v * 5.); r += mc.g * .13 - .04; nAdd.y += g * .03; }` },
-  rubber: { color: [.018, .018, .018], rough: .7 }, castAlu: { color: [.60, .60, .605], metal: 1, rough: .40, normal: 'cast_n', nScale: .22, nTile: 16, kind: 'metal', code: METAL(.1, .3) },
-  lead: { color: [.23, .235, .25], metal: 1, rough: .56, normal: 'cast_n', nScale: .3, nTile: 20, kind: 'metal' }, copperDark: { color: [.58, .34, .22], metal: 1, rough: .28, kind: 'metal' },
-  bronze: { color: [.80, .47, .24], metal: 1, rough: .22, kind: 'metal' }, paper: { color: [.80, .74, .58], rough: .9 },
-  armWhite: { color: [.80, .795, .78], rough: .22, ior: 1.5, code: /* glsl */`{ vec4 mc = texture2D(uMicro, uvm * 3.); r += mc.r * .08 + mc.g * .12; }` }, armDark: { color: [.012, .012, .013], rough: .38 }, armSteel: { color: [.66, .66, .67], metal: 1, rough: .19, kind: 'metal' },
-  copper: { color: [.90, .47, .29], metal: 1, rough: .26, kind: 'metal' }, wire: { color: [.78, .775, .77], metal: 1, rough: .20, kind: 'metal' },
+  lacquer: { color: [.0052, .0050, .0050], rough: .030, ior: 1.80, code: LACQ, defines: ['TRACE_FLOOR', 'LID_MIRROR', 'WOOD', 'POLISH'] },
+  lacquerSatin: { color: [.0105, .0100, .0098], rough: .25, code: LACQ, defines: ['WOOD', 'POLISH'] },
+  inlay: { color: [1., .77, .40], metal: .72, rough: .40, code: metal(7, .5, .5, TARN, .3) },                                              // the maker's name: matt gilt, so that it reads on every finish and in every light
+  brass: { color: [.87, .635, .295], metal: 1, rough: .15, defines: ['TRACE_FLOOR'], code: metal(7, .9, .72, TARN, .85, /* glsl */`if (vLoc.z > .10 && vLoc.y < .061 && abs(vLoc.x) < .0195 && P.z < .2) { float toe = smoothstep(-.02, -.11, vLoc.y) * up; vec3 q = textureGrad(uG, vec3(TU * vec2(26., 5.), 0.), TX * vec2(26., 5.), TY * vec2(26., 5.)).rgb; r = mix(r, .16 + q.g * .34, toe * .8); c = mix(c, vec3(.92, .72, .38), toe * .55); }`) },
+  steel: { color: [.66, .645, .62], metal: 1, rough: .22, code: metal(13, 1, .42, RUST, .9) },
+  steelBright: { color: [.76, .75, .735], metal: 1, rough: .16, code: metal(17, .7, .25, RUST, .6) },
+  steelBlue: { color: [.72, .705, .68], metal: 1, rough: .10, defines: ['PINFIELD'], code: metal(24, 1.15, .40, RUST, 1.0, /* glsl */`float hd = smoothstep(.0195, .0235, vLoc.z); vec3 q = tG(0., 61.); r += hd * q.g * .22; c = mix(c, c * vec3(.62, .66, .76), (1. - hd) * .75); float cl = smoothstep(.013, .017, vLoc.z) * (1. - hd); c = mix(c, vec3(.30, .275, .27), (1. - smoothstep(.010, .0155, vLoc.z)) * .55); r += (1. - hd) * .08 + cl * .03;`) },
+  iron: { color: [.235, .225, .215], metal: 1, rough: .46, code: metal(9, .8, .5, RUST, .9, 'vec3 s = tS(2., 16.); normal = bend(normal, s.rg * .5, TX, TY); r += (s.b - .5) * .2;') },
+  gold: { color: [.77, .525, .225], metal: 1, rough: .34, coat: [.42, .20], code: PLATE, defines: ['PLATE'] },
+  spruce: { color: [1, .97, .93], rough: .30, defines: ['WOOD'], code: wood(0, 2, .16, .30, 'float du = up * uDust * (smoothstep(.2, .95, a.b) * .6 + .12 + (1. - wA) * .5); c = mix(c, vec3(.40, .365, .31), clamp(du * .30, 0., .45)); r = mix(r, .85, clamp(du * .5, 0., .6)); c = mix(c, c * vec3(1.02, .93, .78), .5);') },
+  spruceKey: { color: [1.06, 1.05, 1.03], rough: .58, defines: ['WOOD', 'STAMP'], code: wood(0, 2.6, .55, .60, 'if (all(greaterThan(vUv1, vec2(0.))) && all(lessThan(vUv1, vec2(1.))) && vLN.z > .9) { float nt = floor(vInst / 3.17 + .5) - 1.; vec2 cell = vec2(mod(nt, 11.), 7. - floor(nt / 11.)); float ink = texture2D(uNum, (cell + vUv1) / vec2(11., 8.)).r * (.45 + .6 * smoothstep(.15, .6, d.b + b.r * .6)); c = mix(c, vec3(.030, .022, .045), clamp(ink, 0., 1.) * .86); }') },
+  maple: { color: [1.05, 1.02, .97], rough: .50, defines: ['WOOD'], code: wood(1, 3.2, .42, .52) },
+  mapleLam: { color: [.98, .90, .80], rough: .48, defines: ['WOOD'], code: wood(1, 2.4, .35, .48, plies(230)) },
+  mapleDark: { color: [.47, .37, .29], rough: .34, defines: ['WOOD'], code: wood(1, 2.6, .30, .34, 'c = mix(c, vec3(.030, .030, .032), smoothstep(.35, .9, d.b) * .45 * up);') },
+  walnut: { color: [1.45, 1.35, 1.22], rough: .46, defines: ['WOOD'], code: wood(2, 3.4, .45, .46) },
+  walnutLam: { color: [1.6, 1.45, 1.3], rough: .46, defines: ['WOOD'], code: wood(2, 2.4, .40, .46, plies(300)) },
+  felt: { color: [.83, .785, .675], rough: 1, sheen: [.30, .285, .25], sheenRough: .5, code: HAMMER },
+  feltPale: { color: [.80, .765, .68], rough: 1, sheen: [.30, .285, .25], sheenRough: .5, code: felt(.9, .4) },
+  feltRed: { color: [.40, .017, .021], rough: 1, sheen: [.34, .050, .045], sheenRough: .48, code: felt(1.0, .55) },
+  feltGreen: { color: [.026, .135, .070], rough: 1, sheen: [.06, .19, .11], sheenRough: .48, code: felt(1.0, .5) },
+  feltBlue: { color: [.095, .062, .215], rough: 1, sheen: [.13, .10, .24], sheenRough: .48, code: felt(1.0, .4) },
+  leather: { color: [.50, .335, .19], rough: .80, sheen: [.16, .12, .08], sheenRough: .6, code: /* glsl */`{ plane(vLoc, vLN); vec3 a = tS(1., 21.), b = tS(4., 13.), q = tG(1., 5.); normal = bend(normal, a.rg * .8 + b.rg * .4, TX, TY); c *= .66 + .62 * a.b; c = mix(c, c * vec3(.62, .54, .46), smoothstep(.3, .9, q.r) * .5); c *= mix(.55, 1., wA); r += (b.b - .5) * .2; float kn = smoothstep(-.0105, -.0140, vLoc.z) * step(vLoc.z, -.004); c = mix(c, vec3(.055, .052, .050), kn * .72 * smoothstep(.1, .6, q.r + a.b * .5)); r = mix(r, .42, kn * .6); }` },
+  ivory: { color: [.80, .755, .655], rough: .145, ior: 1.54, code: IVORY, defines: ['TRACE_FLOOR'] },
+  ebony: { color: [.0165, .0140, .0122], rough: .30, code: EBONY },
+  rubber: { color: [.024, .023, .022], rough: .66, code: /* glsl */`{ plane(vLoc, vLN); vec3 a = tG(0., 9.), b = tG(1., 5.); c = mix(c, vec3(.16, .15, .135), smoothstep(.3, .9, a.b) * .4 * uDust + (1. - wA) * .25); r += b.g * .2 - wE * .15; c += wE * .012; }` },
+  castAlu: { color: [.62, .615, .60], metal: 1, rough: .36, code: metal(8, .7, .35, RUST, .9, 'vec3 s = tS(2., 9.); normal = bend(normal, s.rg * .45, TX, TY); r += (s.b - .5) * .16;') },
+  lead: { color: [.26, .262, .27], metal: 1, rough: .50, code: metal(15, 1.1, .8, 'vec3(.70, .70, .72)', .7, 'vec3 s = tS(2., 24.); normal = bend(normal, s.rg * .4, TX, TY); c = mix(c, vec3(.33, .33, .32), smoothstep(.4, .9, s.b) * .3); m *= .9;') },
+  copperDark: { color: [.62, .37, .235], metal: 1, rough: .26, code: metal(25, .8, .6, TARN, .8) }, bronze: { color: [.80, .49, .255], metal: 1, rough: .20, code: metal(21, .6, .4, TARN, .6) },
+  paper: { color: [.74, .66, .49], rough: .92, code: '{ plane(vLoc, vLN); vec3 a = tS(9., 18.), q = tG(1., 9.); c *= .84 + .25 * a.b; c = mix(c, c * vec3(.80, .68, .52), smoothstep(.3, .9, q.r) * .5 + (1. - wA) * .4); normal = bend(normal, a.rg * .4, TX, TY); }' },
+  armWhite: { color: [.74, .725, .69], rough: .20, ior: 1.5, defines: ['NO_MASK'], code: '{ plane(vLoc, vLN); vec3 a = tG(0., 5.), b = tG(1., 2.), d = tG(2., 7.); r += a.r * .10 + b.b * .08 + a.g * .15; c *= 1. - a.g * .12; c = mix(c, c * vec3(.90, .86, .78), smoothstep(.4, .9, b.r) * .4); float ch = smoothstep(.80, .97, d.g); c = mix(c, vec3(.10, .10, .105), ch * .8); r += ch * .2; }' },
+  armDark: { color: [.020, .0195, .0195], rough: .36, defines: ['NO_MASK'], code: '{ plane(vLoc, vLN); vec3 a = tG(0., 9.), b = tG(1., 5.); r += a.r * .12 + b.g * .12; c += a.g * .02; }' },
+  armSteel: { color: [.68, .67, .655], metal: 1, rough: .17, defines: ['NO_MASK'], code: metal(14, 1, .2, RUST, .4) },
+  copper: { color: [.86, .475, .305], metal: 1, rough: .25, defines: ['NO_MASK'] }, wire: { color: [.76, .75, .73], metal: 1, rough: .20, defines: ['NO_MASK'] },
 };
 export const materialNames = Object.keys(SPECS);
-export const UD = { uMicro: { value: null as THREE.Texture | null }, uStreak: { value: null as THREE.Texture | null }, uDust: { value: 1 }, uWal: { value: null as THREE.Texture | null }, uFin: { value: new THREE.Vector3(0, 0, 0) }, uFinP: { value: new THREE.Vector4(0, 1, 0, 10) } };
+export const UD = { uDust: { value: 1 }, uFin: { value: new THREE.Vector3(0, 0, 0) }, uFinP: { value: new THREE.Vector4(0, 1, 0, 10) }, uMask: { value: null as THREE.Texture | null }, uPlateM: { value: null as THREE.Texture | null }, uW: { value: null as THREE.Texture | null }, uV: { value: null as THREE.Texture | null }, uNum: { value: null as THREE.Texture | null }, uPins: { value: null as THREE.Texture | null } };
 
 const HEAD = /* glsl */`
 layout(location = 1) out highp vec4 gA; layout(location = 2) out highp vec4 gB;
-varying vec3 vPiano; varying vec3 vOff; varying float vInst; varying vec3 vWN; varying vec3 vWP; varying vec2 vUvm;
-uniform sampler2D uMicro, uStreak, uWal; uniform float uDust; uniform vec3 uFin; uniform vec4 uFinP; uniform samplerCube uEnvB;
+varying vec3 vPiano, vOff, vWN, vWP, vLoc, vLN; varying float vInst; varying vec2 vUvm, vUv1;
+uniform samplerCube uEnvA, uEnvB, uEnvL; uniform float uDust; uniform vec3 uFin; uniform vec4 uFinP;
 ${SCENE}
+${GRUNGE}
+#if !defined(NO_MASK) && !defined(PLATE) && !defined(STAMP)
+uniform sampler2D uMask;
+#endif
+#ifdef WOOD
+uniform mediump sampler2DArray uW, uV;
+#endif
+#ifdef PLATE
+uniform sampler2D uPlateM;
+#endif
+#ifdef STAMP
+uniform sampler2D uNum;
+#endif
+#ifdef PINFIELD
+uniform highp sampler2D uPins; flat varying int vPin;
+#endif
 #ifdef TRACE_FLOOR
 ${FLOOR_PATTERN}
-uniform vec3 uFloorAmb;
+${FLOOR_LITE}
 #endif
 #ifdef LID_MIRROR
 uniform sampler2D tLid; uniform mat4 uLidM; uniform vec4 uLidP;
 #endif
-float gLid = 0.;
-float visN = 1.; vec4 occV = vec4(1., 0., 0., 0.); vec3 wPos; float gPorc = 0.; vec3 specEnv = vec3(0.);
+#ifdef POLISH
+#define CARD uCardP
+#else
+#define CARD uCard
+#endif
+float gLid = 0., visN = 1., gPorc = 0.; vec4 occV = vec4(1., 0., 0., 0.); vec3 wPos;
 `;
 const ENVF = /* glsl */`
-#ifdef USE_ENVMAP
-vec3 envL(vec3 d, float lod){ return textureLod(envMap, d, lod).rgb * uEnvW.x + textureLod(uEnvB, d, lod).rgb * uEnvW.y; }
+vec3 envH(vec3 d, float l){ return textureLod(uEnvA, d, l).rgb * uEnvW.x + textureLod(uEnvB, d, l).rgb * uEnvW.y; }
+/** the same as polished lacquer shows it. In the hall its mirror belongs to the room: the studio lamps that model the loose parts would lie on it as white sheets */
+vec3 envP(vec3 d, float l){ return textureLod(uEnvA, d, l).rgb * uEnvP.x + textureLod(uEnvB, d, l).rgb * uEnvP.y; }
+/** what the case itself shows to a ray that cannot leave it: gilded iron, felt, maple and strings, box-projected */
+vec3 envC(vec3 p, vec3 d, float r){ vec3 q = clamp(p, uLB0 + .01, uLB1 - .01), i = 1. / (d + vec3(1e-5)), a = max((uLB0 - q) * i, (uLB1 - q) * i); vec3 h = q + d * min(a.x, min(a.y, a.z)) - uLP; r = max(r, .30) * .55 + r * .45; vec3 e = textureLod(uEnvL, h, uEnvLod.y * r * (2. - r)).rgb; if (uMirror < 2.5) e = mix(lumi(e) * vec3(1.06, 1., .88), e, .50) * uEnvW.w; float lo = smoothstep(.50, .78, p.y); return lo > .99 ? e : mix(envH(vec3(0., -1., 0.), uEnvLod.x) * uEnvW.z * vec3(.34, .26, .19), e, lo); }
 vec3 w2p(vec3 d){ return vec3(d.x, -d.z, d.y); }                       // world -> piano axes
-vec3 getIBLIrradiance(const in vec3 normal){ vec3 n = transformNormalByInverseViewMatrix(normal, viewMatrix); return PI * envL(n, ENVMAP_MAX_LOD) * visN; }
+#ifdef USE_ENVMAP
+vec3 getIBLIrradiance(const in vec3 normal){ vec3 n = transformNormalByInverseViewMatrix(normal, viewMatrix); vec3 e = envH(n, uEnvLod.x) * uEnvW.z * visN; if (visN < .995) e += envC(wPos, n, 1.) * (1. - visN); return PI * e * mix(1., wA, .78); }
 #ifdef TRACE_FLOOR
-/** the real floor, evaluated analytically where a reflected ray lands: inlay pattern, light pool and the instrument's own shadow */
-vec3 floorRad(vec3 h, float fw){ vec2 p = vec2(h.x, -h.z); float kind, jd; vec2 id; pattern(p, kind, jd, id); vec3 a = kind < .5 ? vec3(.62) : kind < 1.5 ? vec3(.40) : kind < 2.5 ? vec3(.035) : vec3(.5, .36, .18); a = mix(a, vec3(.42), smoothstep(.05, .35, fw)); vec3 L, k = keyLight(h, L); float lk = lumi(k);
-  if (lk > 1e-4 && uShadowOn > .5) { vec4 c = uKeyVP * vec4(h, 1.); vec3 s = c.xyz / c.w * .5 + .5; float o = 0.; for (int i = 0; i < 4; i++) o += step(c.w - .02, keyLin(textureLod(uShadow, s.xy + (vec2(i & 1, i >> 1) - .5) * .004, 0.).r)); k *= o * .25; } return a * (uFloorAmb + k * .3183); }
+/** the real floor, evaluated where a reflected ray lands: stones, baked light, sun patches, the instrument's own shadow, and the hall mirrored once more in the polish */
+vec3 floorRad(vec3 h, float fw, vec3 d){ vec2 p = vec2(h.x, -h.z); float kind, jd; vec2 id; pattern(p, kind, jd, id); vec3 a = mix(stone(kind), dot(p, p) < 6.8 ? vec3(.21, .15, .10) : dot(p, p) < 32.5 ? stone(6.) : vec3(.10, .09, .075), smoothstep(.05, .35, fw)); vec3 L, k = keyLight(h, L);
+  vec3 E = floorLight(p); if (lumi(k) > 1e-4) { float s = sunTap(h); if (uShadowOn > .5) { vec4 c = uKeyVP * vec4(h, 1.); vec3 q = c.xyz / c.w * .5 + .5; if (all(greaterThan(q.xy, vec2(.002))) && all(lessThan(q.xy, vec2(.998)))) { float o = 0.; for (int i = 0; i < 4; i++) o += step(c.w - .02, keyLin(textureLod(uShadow, q.xy + (vec2(i & 1, i >> 1) - .5) * .004, 0.).r)); s *= o * .25; } } E += k * s * max(L.y, 0.) * .3183; }
+  float q = dot(p, p), pol = 1. - smoothstep(6.6, 7., q) * smoothstep(33., 32., q), F = pol * (.04 + .90 * pow(max(1. + d.y, 0.), 5.)), rf = .10 + .5 * min(fw, .3); vec3 r2 = vec3(d.x, -d.y, d.z); return a * E * (1. - F) + F * envH(parallax(h + vec3(0., .01, 0.), r2), uEnvLod.x * rf * (2. - rf)) * uEnvW.z; }
 #endif
 vec3 getIBLRadiance(const in vec3 viewDir, const in vec3 normal, const in float roughness){
-  vec3 r = reflect(-viewDir, normal); r = normalize(mix(r, normal, pow4(roughness))); r = transformDirectionByInverseViewMatrix(r, viewMatrix); vec3 wn = normalize(vWN);
+  vec3 e = vec3(0.), eL = vec3(0.), r = reflect(-viewDir, normal); float kL = 0.; r = normalize(mix(r, normal, pow4(roughness))); r = transformDirectionByInverseViewMatrix(r, viewMatrix); vec3 wn = normalize(vWN); float lod = uEnvLod.x * roughness * (2. - roughness);
   #ifdef LID_MIRROR
-  if (uLidP.w > -90. && roughness < .3 && uMirror < .5 && dot(wn, uLidP.xyz) > .9995 && abs(dot(wPos, uLidP.xyz) - uLidP.w) < .004) { vec4 c = uLidM * vec4(wPos, 1.); vec2 u = c.xy / c.w + (normal - normalize((viewMatrix * vec4(wn, 0.)).xyz)).xy * .35; vec4 m = textureLod(tLid, u, roughness * 9.); gLid = 1.; return mix(envL(parallax(wPos, r), roughnessToMip(roughness)) * uEnvW.z, m.rgb / max(m.a, .02), clamp(m.a, 0., 1.)); }
+  if (uLidP.w > -90. && roughness < .60 && uMirror < .5 && dot(wn, uLidP.xyz) > .9995 && abs(dot(wPos, uLidP.xyz) - uLidP.w) < .004) { vec4 c = uLidM * vec4(wPos, 1.); vec2 u = c.xy / c.w + (normal - normalize((viewMatrix * vec4(wn, 0.)).xyz)).xy * .35; vec4 q = textureLod(tLid, u, roughness * 11.); gLid = kL = 1. - smoothstep(.44, .60, roughness); eL = mix(envP(parallax(wPos, r), lod) * uEnvW.z, q.rgb / max(q.a, .02), clamp(q.a, 0., 1.)); }                  // eased out: a hard limit prints the grain of the roughness on to the mirror
   #endif
-  vec3 q = w2p(r); float v = clamp(occV.x + 3. * dot(occV.yzw, q), 0., 1.); v = mix(smoothstep(.10, .62, v), v, roughness); vec3 e = envL(parallax(wPos, r), roughnessToMip(roughness)) * uEnvW.z;
+  if (kL < .999) { vec3 q = w2p(r); float v = clamp(occV.x + 3. * dot(occV.yzw, q), 0., 1.); v = mix(smoothstep(.10, .62, v), v, roughness); 
+  #ifdef POLISH
+  e = envP(parallax(wPos, r), lod) * uEnvW.z;
+  #else
+  e = envH(parallax(wPos, r), lod) * uEnvW.z;
+  #endif
   #ifdef TRACE_FLOOR
-  if (r.y < -.02 && roughness < .4) { float t = wPos.y / -r.y; vec3 h = wPos + r * t; float fw = t * (roughness * roughness * 1.6 + .0012 * length(vViewPosition)) / max(-r.y, .1); if (dot(h.xz, h.xz) < 110.) e = mix(floorRad(h, fw), e, smoothstep(.22, .4, roughness)); }
+  if (r.y < -.02 && roughness < .4 && uMirror < 2.5) { float t = wPos.y / -r.y; vec3 h = wPos + r * t; float fw = t * (roughness * roughness * 1.6 + .0012 * length(vViewPosition)) / max(-r.y, .1); if (dot(h.xz, h.xz) < 88.) e = mix(floorRad(h, fw, r), e, smoothstep(.22, .4, roughness)); }
   #endif
-  return e * v; }
-#ifdef USE_ANISOTROPY
-vec3 getIBLAnisotropyRadiance(const in vec3 viewDir, const in vec3 normal, const in float roughness, const in vec3 bitangent, const in float anisotropy){ vec3 b = cross(bitangent, viewDir); b = normalize(cross(b, bitangent)); return getIBLRadiance(viewDir, normalize(mix(b, normal, pow2(pow2(1. - anisotropy * (1. - roughness))))), roughness); }
+  #ifdef LID_MIRROR
+  e = mix(e, envP(r, uEnvLod.x * .72) * uEnvW.z, .10);                 // buffing haze: a faint wide halo under the sharp image
+  #endif
+  if (v < .995) e = mix(envC(wPos, r, roughness), e, v);
+  #ifdef PINFIELD
+  // 243 pins stand 15 to 20 mm apart, so four sideways rays in five meet a neighbour before they leave the field. Trace the sixteen nearest, back to front:
+  // shank, coil and tapered head, each mirroring the case or the hall in its turn
+  { float K = (1. - smoothstep(0., .25, length(vOff))) * (1. - uGhost); if (K > .01 && uMirror < .5) {
+    const vec2 LEAN = vec2(0., .0699); vec3 o = vec3(vPiano.xy, vPiano.z - .859); vec2 a = o.xy - LEAN * o.z, d = q.xy - LEAN * q.z, nn = vec2(0.); float s = max(length(d), 1e-3), climb = q.z / s, cov = 0., zz = 0., wr = 0.; d /= s; vec2 side = vec2(d.y, -d.x);
+    for (int i = 16; i > 0; i--) { vec2 c = texelFetch(uPins, ivec2(i, vPin), 0).xy - a; float t = dot(c, d), z = o.z + climb * t;
+      float coil = step(.0154, z) * step(z, .0188), R = mix(z < .0166 ? .0035 : mix(.0031, .00255, (z - .0166) / .0145), .0044, coil), b = dot(c, side), w = .00008 + t * (roughness * roughness * 1.2 + .012), k = smoothstep(R + w, R - w, abs(b)) * step(.004, t) * smoothstep(-.0004, .0008, z) * step(z, .0316);
+      float x = clamp(-b / R, -1., 1.); nn = mix(nn, x * side - sqrt(1. - x * x) * d, k); zz = mix(zz, z, k); wr = mix(wr, coil, k); cov += (1. - cov) * k; }
+    if (cov > .004) { vec3 r2 = reflect(q, normalize(vec3(nn, .05))), w2 = vec3(r2.x, r2.z, -r2.y); float v2 = smoothstep(.10, .62, clamp(occV.x + 3. * dot(occV.yzw, r2), 0., 1.)); vec3 e2 = mix(envC(wPos, w2, .3), envH(w2, uEnvLod.x * .45) * uEnvW.z, v2);
+      e2 = mix(vec3(lumi(e2)), e2, .5) * .66 * mix(.40, 1., smoothstep(0., .024, zz)) * mix(1., .45 + .55 * abs(sin(zz * 3490.)), wr); e = mix(e, e2, cov * K); }
+  } e = mix(vec3(lumi(e)) * vec3(.97, 1., 1.035), e, .62); }
+  #endif
+  e *= mix(1., wA, .55); }
+  return mix(e, eL, kL); }
+#ifdef USE_CLEARCOAT
 #endif
 #endif
 `;
 const KEY = /* glsl */`
 #include <lights_fragment_begin>
-{ vec3 Lw, kc = keyLight(wPos, Lw); if (dot(kc, vec3(1.)) > 1e-4) { vec3 wn_ = normalize(vWN); float nl = dot(wn_, Lw); if (nl > -.05) { kc *= keyShadow(wPos, wn_, ign(gl_FragCoord.xy, uFrame) * 6.2831853, 14);
+{ vec3 Lw, kc = keyLight(wPos, Lw); if (dot(kc, vec3(1.)) > 1e-4) { vec3 wn_ = normalize(vWN); float nl = dot(wn_, Lw); if (nl > -.05) { float ph_ = ign(gl_FragCoord.xy, uFrame) * 6.2831853, sh_ = sunShadow(wPos, wn_, ph_, uMirror > .5 ? 4 : 10); if (sh_ > .004) sh_ *= keyShadow(wPos, wn_, ph_, uMirror > .5 ? 5 : KEYTAPS); kc *= sh_ * mix(1., wA, .35);
   IncidentLight kl; kl.direction = normalize((viewMatrix * vec4(Lw, 0.)).xyz); kl.color = kc; kl.visible = true; material.multiScatteringCompensation = vec3(1.); RE_Direct(kl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); } } }
 `;
 
-export interface MatOpts { strings?: boolean; side?: THREE.Side }
 export function patch(mat: THREE.MeshPhysicalMaterial, spec: Partial<Spec>, extra: { vertPars?: string; vertMain?: string; vertPost?: string; fragPars?: string; normalCode?: string; uniforms?: Record<string, THREE.IUniform>; key?: string } = {}) {
+  mat.defines = { ...mat.defines, KEYTAPS: 14 }; for (const d of spec.defines ?? []) mat.defines[d] = 1;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, UD, extra.uniforms ?? {});
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vPiano; varying vec3 vOff; varying float vInst; varying vec3 vWN; varying vec3 vWP; varying vec2 vUvm; uniform mat4 uPianoInv;\n#ifdef USE_INSTANCING\nattribute vec3 iOff; attribute float iId;\n#endif\n${extra.vertPars ?? ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.vertMain ?? ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vPiano, vOff, vWN, vWP, vLoc, vLN; varying float vInst; varying vec2 vUvm, vUv1; uniform mat4 uPianoInv;\n#ifndef NO_MASK\nattribute vec2 uv1;\n#endif\n#ifdef USE_INSTANCING\nattribute vec3 iOff; attribute float iId;\n#endif\n#ifdef PINFIELD\nflat varying int vPin;\n#endif\n${extra.vertPars ?? ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLoc = position; vLN = normal;\n${extra.vertMain ?? ''}`)
       .replace('#include <project_vertex>', /* glsl */`#include <project_vertex>
         vec4 wp_ = vec4(transformed, 1.); vec3 on_ = objectNormal;
         #ifdef USE_INSTANCING
@@ -110,50 +205,63 @@ export function patch(mat: THREE.MeshPhysicalMaterial, spec: Partial<Spec>, extr
         #else
           vOff = vec3(0.); vInst = 0.;
         #endif
+        #ifdef PINFIELD
+          vPin = gl_InstanceID;
+        #endif
+        #ifndef NO_MASK
+          vUv1 = uv1;
+        #else
+          vUv1 = vec2(0.);
+        #endif
         wp_ = modelMatrix * wp_; vWP = wp_.xyz; vWN = mat3(modelMatrix) * on_; vPiano = (uPianoInv * wp_).xyz - vOff; vUvm = uv; ${extra.vertPost ?? ''}`);
     let f = s.fragmentShader;
-    f = f.replace('#include <common>', `#include <common>\n${HEAD}\n${extra.fragPars ?? ''}`).replace('#include <envmap_physical_pars_fragment>', ENVF).replace('#include <lights_fragment_begin>', KEY);
+    f = f.replace('#include <common>', `#include <common>\n${HEAD}\n${extra.fragPars ?? ''}`).replace('#include <envmap_physical_pars_fragment>', `${LAYERS}\n${ENVF}`).replace('#include <lights_fragment_begin>', KEY);
     f = f.replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\nvec3 rectVis(vec3 p){ vec3 d = normalize(p + vViewPosition); d = transformDirectionByInverseViewMatrix(d, viewMatrix); vec3 q = vec3(d.x, -d.z, d.y); float v = clamp(occV.x + 3. * dot(occV.yzw, q), 0., 1.); return vec3(smoothstep(.04, .6, v)) * (1. + 2.4 * smoothstep(.95, .45, occV.x)); }');
-    // piano-space data + micro detail, inserted once albedo / roughness / metalness / normal exist
     f = f.replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
       ${extra.normalCode ?? ''}
       { vec3 P = vPiano, wn = normalize(vWN); vec2 uvm = vUvm; wPos = vWP; float ex = max(smoothstep(.0, .30, length(vOff)), uGhost);
-        vec3 pn = vec3(wn.x, -wn.z, wn.y); occV = mix(occAt(P + pn * .012), vec4(1., 0., 0., 0.), ex); visN = clamp(occV.x + 2. * dot(occV.yzw, pn), 0., 1.); visN = visN / (1. - .74 * (1. - visN)); // inter-reflection inside the case
-        vec3 c = diffuseColor.rgb; float r = roughnessFactor, m = metalnessFactor; vec2 nAdd = vec2(0.);
+        vec3 pn = vec3(wn.x, -wn.z, wn.y); occV = mix(occAt(P + pn * .012), vec4(1., 0., 0., 0.), ex); visN = clamp(occV.x + 2. * dot(occV.yzw, pn), 0., 1.);
+        #if defined(PLATE)
+          { vec2 k = texture2D(uPlateM, vUv1).rg; wE = k.r; wA = k.g; }
+        #elif !defined(NO_MASK) && !defined(STAMP)
+          { vec2 k = texture2D(uMask, vUv1).rg; wE = k.r; wA = k.g; }
+        #endif
+        v1 = h12(vec2(vInst * 1.913, 5.7)); up = smoothstep(.55, .97, wn.y); vec3 c = diffuseColor.rgb; float r = roughnessFactor, m = metalnessFactor;
         ${spec.code ?? ''}
-        // porcelain "just printed" state, swept away by a travelling plane
+        // unfired porcelain: the state before the instrument is finished, swept away by a travelling plane
         if (uPorcelain > 0.) { float d = dot(vPiano, uWipe.xyz) + uWipe.w + (vnoise(P * 26.) - .5) * .05; gPorc = uPorcelain * smoothstep(-.006, .006, d); float edge = exp(-abs(d) * 90.) * uPorcelain;
-          c = mix(c, vec3(.80, .79, .775), gPorc); r = mix(r, .30, gPorc); m = mix(m, 0., gPorc); nAdd *= 1. - gPorc; totalEmissiveRadiance += edge * vec3(1.0, .96, .9) * .8; }
-        diffuseColor.rgb = max(c, 0.); roughnessFactor = clamp(r, .045, 1.); metalnessFactor = m;
-        if (dot(nAdd, nAdd) > 0.) { vec3 t = normalize(cross(normal, vec3(.31, .87, .38))), b = cross(normal, t); normal = normalize(normal + t * nAdd.x + b * nAdd.y); } }`);
+          c = mix(c, vec3(.76, .735, .69) * (.97 + .06 * vnoise(P * 140.)), gPorc); r = mix(r, .34 + .10 * vnoise(P * 60.), gPorc); m = mix(m, 0., gPorc); normal = normalize(mix(normal, normalize((viewMatrix * vec4(wn, 0.)).xyz) * faceDirection, gPorc * .8)); totalEmissiveRadiance += edge * vec3(1.0, .96, .9) * .8; }
+        diffuseColor.rgb = max(c, 0.); roughnessFactor = clamp(r, .032, 1.); metalnessFactor = clamp(m, 0., 1.); }`);
     f = f.replace('#include <opaque_fragment>', /* glsl */`
-      { vec3 Fd = material.specularColorBlended * material.dfg.x + material.specularF90 * material.dfg.y; float keep = (1. - smoothstep(.20, .30, material.roughness));
-        vec3 ind = reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular; if (uMirror > .5) outgoingLight *= 1.; 
-        gA = vec4(octE(normal), material.roughness, lumi(Fd) * keep * (1. - .75 * metalnessFactor) * (1. - gLid)); gB = vec4(ind, lumi(reflectedLight.indirectSpecular)); }
+      { vec3 Fd = material.specularColorBlended * material.dfg.x + material.specularF90 * material.dfg.y; float keep = 1. - smoothstep(.27, .40, mix(roughness, material.roughness, .25));                                    // mostly the paint's own gloss: a cut-off that follows the roughness map would stencil its smudges on to the reflection
+       
+        vec3 ind = reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular;
+        gA = vec4(octE(normal), material.roughness, lumi(Fd) * keep * max(1. - 1.6 * metalnessFactor, 0.) * (1. - gLid)); gB = vec4(ind, lumi(reflectedLight.indirectSpecular)); }
       #include <opaque_fragment>
       if (uMirror > .5) gl_FragColor.a = uMirror > 1.5 ? 1. : max(wPos.y, 0.);`);
     s.fragmentShader = f;
-    // three's area-light loop: apply directional visibility
   };
-  mat.customProgramCacheKey = () => (spec.code ?? '') + (extra.key ?? '') + (extra.vertMain ?? '') + (extra.normalCode ?? '');
+  mat.customProgramCacheKey = () => (spec.code ?? '') + (spec.defines ?? []).join() + (extra.key ?? '') + (extra.vertMain ?? '') + (extra.normalCode ?? '');
   return mat;
 }
 
-/** Patch the shared area-light chunk once so every material respects the occlusion volume. */
+/** Patch the shared area-light chunk once so every material respects the visibility volume. */
 export function installChunks() {
   const c = THREE.ShaderChunk as unknown as Record<string, string>;
   if (!c.lights_fragment_begin.includes('OP56')) c.lights_fragment_begin = c.lights_fragment_begin.replace(/rectAreaLight = rectAreaLights\[ i \];/, 'rectAreaLight = rectAreaLights[ i ]; rectAreaLight.color *= rectVis(rectAreaLight.position); /* OP56 */');
+  // Polished things mirror the softboxes with a hot centre that dies away towards the cloth's edge, never as an even white sheet; in the hall only as a wide faint gradient
+  const K = 'lights_physical_pars_fragment', S = 'reflectedLight.directSpecular += lightColor * fresnel * LTC_Evaluate', hot = /* glsl */`float hot_ = 1.; { vec3 R_ = reflect(-viewDir, normal), N_ = cross(halfWidth, halfHeight); float d_ = dot(R_, N_); d_ = abs(d_) > 1e-5 ? dot(lightPos - position, N_) / d_ : 0.; R_ = position + R_ * d_ - lightPos; vec2 u_ = vec2(dot(R_, halfWidth) / dot(halfWidth, halfWidth), dot(R_, halfHeight) / dot(halfHeight, halfHeight)); hot_ = mix(1.55, .22, smoothstep(0., 1.25, dot(u_, u_))); }
+		`;
+  if (!c[K].includes('hot_')) { if (!c[K].includes(S) || !c[K].includes('LTC_Uv( normal, viewDir, roughness )')) console.warn('area light chunk has changed'); c[K] = c[K].replace(S, hot + S.replace('lightColor', 'CARD * hot_ * lightColor')).replace('LTC_Uv( normal, viewDir, roughness )', 'LTC_Uv( normal, viewDir, max(roughness, (1. - CARD) * .70) )'); }
 }
 
+/** Key numbers as the factory stamps them: 1 to 88, eleven to a row */
+function numbers() { const k = 96, c = document.createElement('canvas'); c.width = 11 * k; c.height = 8 * k; const x = c.getContext('2d')!; x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `600 ${k * .62}px Georgia, "Times New Roman", serif`; for (let i = 0; i < 88; i++) x.fillText(String(i + 1), (i % 11 + .5) * k, (Math.floor(i / 11) + .54) * k); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t; }
+
 export function makeMaterials(tex: Tex, env: THREE.Texture) {
-  UD.uMicro.value = tex.micro; UD.uStreak.value = tex.streak; UD.uWal.value = tex.walnut; const lib = new Map<string, THREE.MeshPhysicalMaterial>();
-  const tiled = (t: THREE.Texture, k: number) => { const c = t.clone(); c.repeat.set(k, k); c.needsUpdate = true; return c; };
+  UD.uMask.value = tex.mask; UD.uPlateM.value = tex.plate; UD.uW.value = tex.w; UD.uV.value = tex.v; UD.uNum.value = numbers(); U.uG.value = tex.g; U.uS.value = tex.s; const lib = new Map<string, THREE.MeshPhysicalMaterial>();
   for (const [name, s] of Object.entries(SPECS)) {
-    const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(...s.color), metalness: s.metal ?? 0, roughness: s.rough, ior: s.ior ?? 1.5, envMap: env });
-    if (s.map) m.map = tiled(tex[s.map], s.scale ?? 1);
-    if (s.normal) { m.normalMap = tiled(tex[s.normal], s.nTile ?? s.scale ?? 1); m.normalScale.set(s.nScale ?? 1, s.nScale ?? 1); }
-    if (s.sheen) { m.sheen = 1; m.sheenColor.setRGB(...s.sheen); m.sheenRoughness = s.sheenRough ?? .5; }
-    if (/^lacquer$|^brass$|^ivory$/.test(name)) m.defines = { ...m.defines, TRACE_FLOOR: 1 }; if (name === 'lacquer') m.defines = { ...m.defines, LID_MIRROR: 1 }; m.name = name; patch(m, s); lib.set(name, m);
+    const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(...s.color), metalness: s.metal ?? 0, roughness: s.rough, ior: s.ior ?? 1.5, envMap: env }); if (s.sheen) { m.sheen = 1; m.sheenColor.setRGB(...s.sheen); m.sheenRoughness = s.sheenRough ?? .5; } if (s.coat) [m.clearcoat, m.clearcoatRoughness] = s.coat; m.name = name; patch(m, s); lib.set(name, m);
   }
   return lib;
 }

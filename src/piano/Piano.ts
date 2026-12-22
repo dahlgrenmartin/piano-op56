@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Pack } from '../core/pack';
 import { LAYER } from '../core/pipeline';
 import { U } from '../core/glsl';
+import { UD } from '../core/materials';
 import { Strings } from './Strings';
 
 type V3 = [number, number, number];
@@ -30,7 +31,12 @@ const MECH = new Set(['keys', 'capstan', 'backcheck', 'keyPins', 'wippen', 'jack
 const HIDDEN_FROM_SHADOW = new Set(['keyPins', 'screws', 'jack', 'repLever', 'wippen', 'rails', 'keyframe', 'ribs', 'capstan', 'backcheck', 'innerRim', 'beams', 'bridgePin']);
 const IN_MIRROR = new Set(['rim', 'keybed', 'keyslip', 'keyblock', 'fallboard', 'desk', 'lid', 'lidFlap', 'prop', 'leg', 'caster', 'lyre', 'pedal', 'soundboard', 'ribs', 'innerRim', 'beams', 'keys', 'hinge', 'caseScrew']);
 
+/** what the probe above the strings photographs */
+const IN_CASE = new Set(['rim', 'innerRim', 'plate', 'plateBolt', 'felt', 'bridge', 'soundboard', 'damper', 'desk', 'prop', 'pinblock', 'tuningPin', 'hammer', 'fallboard']);
 const IN_LID = new Set(['rim', 'innerRim', 'strings', 'tuningPin', 'agraffe', 'plate', 'plateBolt', 'hitchPin', 'felt', 'bridge', 'bridgePin', 'soundboard', 'damper', 'desk', 'prop', 'propFoot', 'fallboard', 'keys', 'hammer', 'keyslip', 'keyblock']);
+
+/** where the factory stamps the key number: a patch of uv1 on top of the stick, just in front of the balance pin */
+function stamp(g: THREE.BufferGeometry) { const p = g.attributes.position, uv = new Float32Array(p.count * 2); let lo = 1e9, hi = -1e9; for (let i = 0; i < p.count; i++) if (p.getY(i) < .06 && p.getY(i) > -.12) { lo = Math.min(lo, p.getX(i)); hi = Math.max(hi, p.getX(i)); } if (hi < lo) { g.computeBoundingBox(); lo = g.boundingBox!.min.x; hi = g.boundingBox!.max.x; } const c = (lo + hi) / 2, w = .0125; for (let i = 0; i < p.count; i++) { uv[i * 2] = (p.getX(i) - c) / w + .5; uv[i * 2 + 1] = (p.getY(i) + .062) / w + .5; } g.setAttribute('uv1', new THREE.BufferAttribute(uv, 2)); }
 
 export class Part {
   mesh: THREE.InstancedMesh; off: THREE.InstancedBufferAttribute; screw: boolean; group: string; ex: V3[] = []; w: Float32Array; dirty = true; hide = false; byNote = new Map<number, number[]>();
@@ -48,11 +54,16 @@ export class Piano {
   constructor(pack: Pack<PianoHead>, mats: Map<string, THREE.MeshPhysicalMaterial>, tick?: () => void) {
     const H = pack.head; this.layout = H.layout; this.root.rotation.x = -Math.PI / 2; this.root.position.set(0, 0, 1.25); this.root.updateMatrixWorld(true); U.uPianoInv.value.copy(this.root.matrixWorld).invert(); let k = 0;
     for (const [n, info] of Object.entries(H.parts)) {
-      const mat = mats.get(info.mat); if (!mat) throw new Error(`no material ${info.mat}`); const p = new Part(n, info, H.inst[n], pack.geometry(n), mat, k++); this.parts.push(p); this.byName.set(n, p); this.root.add(p.mesh); this.prepare(p); this.layers(p, true); tick?.();
+      const mn = n === 'damperFelt' ? 'feltPale' : /^fallInlay/.test(n) ? 'inlay' : info.mat, mat = mats.get(mn); if (!mat) throw new Error(`no material ${mn}`); const geo = pack.geometry(n); if (/^keyStick/.test(n)) stamp(geo); const p = new Part(n, info, H.inst[n], geo, mat, k++); this.parts.push(p); this.byName.set(n, p); this.root.add(p.mesh); this.prepare(p); this.layers(p, true); tick?.();
     }
-    this.strings = new Strings(H.layout, mats); this.strings.meshes.forEach(m => { this.root.add(m); m.layers.enable(LAYER.SHADOW); m.layers.enable(LAYER.LID); }); this.update(0, true);
+    this.pinField(); this.strings = new Strings(H.layout, mats); this.strings.meshes.forEach(m => { this.root.add(m); m.layers.enable(LAYER.SHADOW); m.layers.enable(LAYER.LID); m.layers.enable(LAYER.CASE); }); this.update(0, true);
   }
-  private layers(p: Part, asm: boolean) { const l = p.mesh.layers; if (asm && HIDDEN_FROM_SHADOW.has(p.group)) l.disable(LAYER.SHADOW); else l.enable(LAYER.SHADOW); if (!asm || IN_MIRROR.has(p.group)) l.enable(LAYER.MIRROR); else l.disable(LAYER.MIRROR); if (asm && IN_LID.has(p.group) && !/^keyStick|^keyLead|^keyButton|Bushing/.test(p.name)) l.enable(LAYER.LID); else l.disable(LAYER.LID); if (p.name === 'plateLetters') l.disable(LAYER.SHADOW); }
+  /** every tuning pin's own axis and those of its sixteen nearest neighbours: what its polished faces mirror */
+  private pinField() {
+    const P = this.byName.get('tuningPin')!.inst, K = 17, d = new Float32Array(P.length * K * 4); P.forEach((a, i) => P.map(b => [b.p[0], b.p[1], Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1])]).sort((x, y) => x[2] - y[2]).slice(0, K).forEach((b, k) => d.set(b, (i * K + k) * 4)));
+    const t = new THREE.DataTexture(d, K, P.length, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; UD.uPins.value = t;
+  }
+  private layers(p: Part, asm: boolean) { const l = p.mesh.layers; if (asm && HIDDEN_FROM_SHADOW.has(p.group)) l.disable(LAYER.SHADOW); else l.enable(LAYER.SHADOW); if (!asm || IN_MIRROR.has(p.group)) l.enable(LAYER.MIRROR); else l.disable(LAYER.MIRROR); if (asm && IN_LID.has(p.group) && !/^keyStick|^keyLead|^keyButton|Bushing/.test(p.name)) l.enable(LAYER.LID); else l.disable(LAYER.LID); if (IN_CASE.has(p.group) || p.name === 'lidMain') l.enable(LAYER.CASE); if (p.name === 'plateLetters') l.disable(LAYER.SHADOW); }
 
   private prepare(p: Part) {
     const g = EX[p.group] ?? [[0, 0, 0] as V3, .3, .8], ax = this.layout.ax, v = new THREE.Vector3(), q = new THREE.Quaternion();
@@ -108,7 +119,7 @@ export class Piano {
     pp.z += dz; sc.set(1, 1, 1); if (i.s) sc.set(...i.s); if (i.ls) sc.multiply(lv.set(...i.ls));
     // lid family
     const e = this.over[g] ?? this.explode, tw = sat((e - p.w[k * 2]) / (p.w[k * 2 + 1] - p.w[k * 2])), t = ease(tw);
-    if (g === 'lid' || g === 'lidFlap') this.lidPose(pp, qq, g === 'lidFlap', 1 - ss(.02, .8, tw)); else if (g === 'prop') this.propPose(pp, qq, p.name === 'lidPropCup', 1 - ss(.0, .6, tw)); 
+    if (g === 'lid' || g === 'lidFlap') this.lidPose(pp, qq, g === 'lidFlap', 1 - ss(.02, .8, tw)); else if (g === 'prop') this.propPose(pp, qq, p.name === 'lidPropCup', 1 - ss(.0, .6, tw)); else if (g === 'desk') this.deskPose(pp, qq, p.name, 1 - ss(.0, .6, tw));
     let ox = 0, oy = 0, oz = 0; if (e > 0) { const x = p.ex[k]; ox = x[0] * t; oy = x[1] * t; oz = x[2] * t + this.raise * R * ss(0, .55, e); if (g === 'tuningPin') { qx.setFromAxisAngle(this.vz, -tw * 60); qq.multiply(qx); } if (p.screw) { const spin = -ss(0, .5, tw) * 26; qx.setFromAxisAngle(this.vz, spin); qq.multiply(qx); } }
     if (this.iso > 0) { const u = this.iso; let keep = false; if (n && MECH.has(g)) { const d = n - this.isoNote; keep = d === 0; if (!keep) { const w = ss(0, .75, u - Math.min(.25, Math.abs(d) * .012)); ox += Math.sign(d) * (.25 + 1.6 * w) * w + d * .05 * w; sc.multiplyScalar(1 - ss(.75, 1, u) * .9999); } } if (!keep && !(n && MECH.has(g))) { const w = u * u, up = i.p[2] > .82 || g === 'lid' || g === 'lidFlap' || g === 'desk' || g === 'plate' || g === 'prop'; oz += (up ? 2.6 : -1.5) * w; oy += (g === 'rim' ? .8 : 0) * w; sc.multiplyScalar(1 - ss(.55, .95, u) * .9999); } }
     pp.x += ox; pp.y += oy; pp.z += oz; this.m.compose(pp, qq, sc); p.mesh.setMatrixAt(k, this.m); p.off.setXYZ(k, ox, oy, oz);
@@ -117,6 +128,11 @@ export class Piano {
   private lidPose(p: THREE.Vector3, q: THREE.Quaternion, flap: boolean, keep: number) {
     if (flap) { const a = Math.PI * keep * ss(.0, .25, this.lid), qx = this.qx.setFromAxisAngle(this.vx, a), y0 = .397, z0 = 1.0085; p.set(p.x, p.y - y0, p.z - z0).applyQuaternion(qx); p.y += y0; p.z += z0; q.premultiply(qx); }
     const a = -THREE.MathUtils.degToRad(38) * this.lid * keep, qy = this.qx.setFromAxisAngle(this.vy, a); p.x -= this.HX; p.z -= this.HZ; p.applyQuaternion(qy); p.x += this.HX; p.z += this.HZ; q.premultiply(qy);
+  }
+  /** the music desk folds flat as the lid comes down, just ahead of it, and settles below the closing height; its two props fold under it */
+  private deskPose(p: THREE.Vector3, q: THREE.Quaternion, name: string, keep: number) {
+    const f = (1 - Math.pow(this.lid, 1.15)) * keep; if (f < 1e-4) return; p.z -= .020 * (1 - ss(0, .16, this.lid)) * keep; if (name === 'deskTray' || name === 'deskRail') return;
+    const prop = name === 'deskProp', y0 = prop ? .392 : .262, z0 = (prop ? .972 : .978) - .020 * (1 - ss(0, .16, this.lid)) * keep, qx = this.qx.setFromAxisAngle(this.vx, THREE.MathUtils.degToRad(prop ? 45 : -66) * f); p.set(p.x, p.y - y0, p.z - z0).applyQuaternion(qx); p.y += y0; p.z += z0; q.premultiply(qx);
   }
   private propPose(p: THREE.Vector3, q: THREE.Quaternion, cup: boolean, keep: number) {
     // the prop's foot is hinged to the rim, its head slides along the underside of the lid (closed form in the lid's own frame)
@@ -131,7 +147,7 @@ export class Piano {
     this.overKey = ok; const asm = this.explode <= 0 && this.iso <= 0 && Object.values(this.over).every(v => v <= 0);
     if (asm !== this.assembled || force) { this.assembled = asm; for (const p of this.parts) { this.layers(p, asm); if (p.screw) p.mesh.geometry.setDrawRange(0, asm ? p.info.headTris * 3 : Infinity); } }
     for (const p of this.parts) {
-      let ch = false; if (all || (lidC && (p.group === 'lid' || p.group === 'lidFlap' || p.group === 'prop')) || (ped && p.group === 'pedal')) { for (let k = 0; k < p.inst.length; k++) this.place(p, k); ch = true; }
+      let ch = false; if (all || (lidC && (p.group === 'lid' || p.group === 'lidFlap' || p.group === 'prop' || p.group === 'desk')) || (ped && p.group === 'pedal')) { for (let k = 0; k < p.inst.length; k++) this.place(p, k); ch = true; }
       else if (act.length && p.byNote.size && p.group !== 'rails' && p.group !== 'keyPins' && p.group !== 'agraffe' && p.group !== 'tuningPin' && p.group !== 'hitchPin' && p.group !== 'bridgePin') for (const n of act) { const l = p.byNote.get(n); if (l) { for (const k of l) this.place(p, k); ch = true; } }
       if (ch) { p.mesh.instanceMatrix.needsUpdate = true; p.off.needsUpdate = true; } p.mesh.visible = !p.hide && !(this.iso >= .999 && !MECH.has(p.group)) && (!this.only || this.only.has(p.group));
     }

@@ -1,0 +1,760 @@
+{
+"items": [
+{
+"id": "heroPlinth",
+"mesh": "plinthA",
+"az": 90,
+"r": 7.72,
+"z": 0
+},
+{
+"id": "hero",
+"mesh": "terpsichore",
+"az": 90,
+"r": 7.7,
+"z": 1.16,
+"turn": -90,
+"mat": "marble"
+},
+{
+"id": "minervaPlinth",
+"mesh": "plinthB",
+"az": 112.5,
+"r": 8.42,
+"z": 0
+},
+{
+"id": "minerva",
+"mesh": "minerva",
+"az": 112.5,
+"r": 8.42,
+"z": 1.06,
+"turn": -90,
+"mat": "darkbronze",
+"scale": 0.95
+},
+{
+"id": "polyhymniaPlinth",
+"mesh": "plinthB",
+"az": 67.5,
+"r": 8.42,
+"z": 0
+},
+{
+"id": "polyhymnia",
+"mesh": "polyhymnia",
+"az": 67.5,
+"r": 8.42,
+"z": 1.06,
+"turn": -90,
+"mat": "darkbronze",
+"scale": 1.04
+},
+{
+"id": "thaliaPlinth",
+"mesh": "plinthB",
+"az": 157.5,
+"r": 8.42,
+"z": 0
+},
+{
+"id": "thalia",
+"mesh": "thalia",
+"az": 157.5,
+"r": 8.42,
+"z": 1.06,
+"turn": -90,
+"mat": "marble",
+"scale": 1.0
+},
+{
+"id": "pudicityPlinth",
+"mesh": "plinthB",
+"az": 22.5,
+"r": 8.42,
+"z": 0
+},
+{
+"id": "pudicity",
+"mesh": "pudicity",
+"az": 22.5,
+"r": 8.42,
+"z": 1.06,
+"turn": -90,
+"mat": "marble",
+"scale": 1.0
+},
+{
+"id": "sophoclesPlinth",
+"mesh": "plinthB",
+"az": 202.5,
+"r": 8.42,
+"z": 0
+},
+{
+"id": "sophocles",
+"mesh": "sophocles",
+"az": 202.5,
+"r": 8.42,
+"z": 1.06,
+"turn": -90,
+"mat": "marble",
+"scale": 1.0
+},
+{
+"id": "homerHerm",
+"mesh": "herm",
+"az": 247.5,
+"r": 8.55,
+"z": 0
+},
+{
+"id": "homer",
+"mesh": "homer",
+"az": 247.5,
+"r": 8.55,
+"z": 1.34,
+"turn": -90,
+"mat": "marble"
+},
+{
+"id": "apolloHerm",
+"mesh": "herm",
+"az": 292.5,
+"r": 8.55,
+"z": 0
+},
+{
+"id": "apollo",
+"mesh": "apollo",
+"az": 292.5,
+"r": 8.55,
+"z": 1.34,
+"turn": -90,
+"mat": "marble"
+},
+{
+"id": "drape0a",
+"mesh": "drapeA",
+"az": 11.327322994948947,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": -1
+},
+{
+"id": "drape0b",
+"mesh": "drapeB",
+"az": 33.67267700505106,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": 1
+},
+{
+"id": "candle0",
+"mesh": "candelabrum",
+"az": 0,
+"r": 8.985,
+"z": 1.15,
+"scale": 1.28,
+"turn": 0
+},
+{
+"id": "plaque0",
+"mesh": "singers",
+"az": 0,
+"r": 9.795,
+"z": 3.35,
+"turn": -90,
+"scale": 1.05,
+"mat": "marble"
+},
+{
+"id": "drape1a",
+"mesh": "drapeA",
+"az": 56.32732299494894,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": -1
+},
+{
+"id": "drape1b",
+"mesh": "drapeC",
+"az": 78.67267700505106,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": 1
+},
+{
+"id": "candle1",
+"mesh": "candelabrum",
+"az": 45,
+"r": 8.985,
+"z": 1.15,
+"scale": 1.28,
+"turn": 17
+},
+{
+"id": "plaque1",
+"mesh": "singers",
+"az": 45,
+"r": 9.795,
+"z": 3.35,
+"turn": -90,
+"scale": 1.05,
+"mat": "marble"
+},
+{
+"id": "drape2a",
+"mesh": "drapeA",
+"az": 101.32732299494894,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": -1
+},
+{
+"id": "drape2b",
+"mesh": "drapeB",
+"az": 123.67267700505106,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": 1
+},
+{
+"id": "plaque2",
+"mesh": "singers",
+"az": 90,
+"r": 9.795,
+"z": 3.35,
+"turn": -90,
+"scale": 1.05,
+"mat": "marble"
+},
+{
+"id": "drape3a",
+"mesh": "drapeC",
+"az": 146.32732299494896,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": -1
+},
+{
+"id": "drape3b",
+"mesh": "drapeA",
+"az": 168.67267700505104,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": 1
+},
+{
+"id": "candle3",
+"mesh": "candelabrum",
+"az": 135,
+"r": 8.985,
+"z": 1.15,
+"scale": 1.28,
+"turn": 51
+},
+{
+"id": "plaque3",
+"mesh": "singers",
+"az": 135,
+"r": 9.795,
+"z": 3.35,
+"turn": -90,
+"scale": 1.05,
+"mat": "marble"
+},
+{
+"id": "drape4a",
+"mesh": "drapeB",
+"az": 191.32732299494896,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": -1
+},
+{
+"id": "drape4b",
+"mesh": "drapeA",
+"az": 213.67267700505104,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": 1
+},
+{
+"id": "candle4",
+"mesh": "candelabrum",
+"az": 180,
+"r": 8.985,
+"z": 1.15,
+"scale": 1.28,
+"turn": 68
+},
+{
+"id": "plaque4",
+"mesh": "singers",
+"az": 180,
+"r": 9.795,
+"z": 3.35,
+"turn": -90,
+"scale": 1.05,
+"mat": "marble"
+},
+{
+"id": "drape5a",
+"mesh": "drapeC",
+"az": 236.32732299494896,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": -1
+},
+{
+"id": "drape5b",
+"mesh": "drapeA",
+"az": 258.67267700505107,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": 1
+},
+{
+"id": "candle5",
+"mesh": "candelabrum",
+"az": 225,
+"r": 8.985,
+"z": 1.15,
+"scale": 1.28,
+"turn": 85
+},
+{
+"id": "plaque5",
+"mesh": "singers",
+"az": 225,
+"r": 9.795,
+"z": 3.35,
+"turn": -90,
+"scale": 1.05,
+"mat": "marble"
+},
+{
+"id": "drape6a",
+"mesh": "drapeA",
+"az": 281.32732299494893,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": -1
+},
+{
+"id": "drape6b",
+"mesh": "drapeC",
+"az": 303.67267700505107,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": 1
+},
+{
+"id": "candle6",
+"mesh": "candelabrum",
+"az": 270,
+"r": 8.985,
+"z": 1.15,
+"scale": 1.28,
+"turn": 102
+},
+{
+"id": "plaque6",
+"mesh": "singers",
+"az": 270,
+"r": 9.795,
+"z": 3.35,
+"turn": -90,
+"scale": 1.05,
+"mat": "marble"
+},
+{
+"id": "drape7a",
+"mesh": "drapeA",
+"az": 326.32732299494893,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": -1
+},
+{
+"id": "drape7b",
+"mesh": "drapeB",
+"az": 348.67267700505107,
+"r": 9.74,
+"z": 0,
+"scale": 1.031,
+"flip": 1
+},
+{
+"id": "candle7",
+"mesh": "candelabrum",
+"az": 315,
+"r": 8.985,
+"z": 1.15,
+"scale": 1.28,
+"turn": 119
+},
+{
+"id": "plaque7",
+"mesh": "singers",
+"az": 315,
+"r": 9.795,
+"z": 3.35,
+"turn": -90,
+"scale": 1.05,
+"mat": "marble"
+},
+{
+"id": "console_w",
+"mesh": "console",
+"az": 180,
+"r": 8.36,
+"z": 0,
+"turn": -90
+},
+{
+"id": "vase_w",
+"mesh": "vase",
+"az": 180,
+"r": 8.36,
+"z": 0.945,
+"scale": 2.7
+},
+{
+"id": "chair_wa",
+"mesh": "chair",
+"az": 180,
+"r": 8.18,
+"z": 0,
+"y": -1.28,
+"turn": -81
+},
+{
+"id": "chair_wb",
+"mesh": "chair",
+"az": 180,
+"r": 8.18,
+"z": 0,
+"y": 1.28,
+"turn": -99
+},
+{
+"id": "console_e",
+"mesh": "console",
+"az": 0,
+"r": 8.36,
+"z": 0,
+"turn": -90
+},
+{
+"id": "vase_e",
+"mesh": "vase",
+"az": 0,
+"r": 8.36,
+"z": 0.945,
+"scale": 2.7
+},
+{
+"id": "chair_ea",
+"mesh": "chair",
+"az": 0,
+"r": 8.18,
+"z": 0,
+"y": -1.28,
+"turn": -81
+},
+{
+"id": "chair_eb",
+"mesh": "chair",
+"az": 0,
+"r": 8.18,
+"z": 0,
+"y": 1.28,
+"turn": -99
+},
+{
+"id": "chandelier",
+"mesh": "chandelier",
+"az": 0,
+"r": 0,
+"z": 10.05,
+"scale": 3.3
+},
+{
+"id": "bench",
+"mesh": "bench",
+"az": -90,
+"r": 1.7,
+"z": 0,
+"turn": 0
+}
+],
+"lights": [
+{
+"id": "bulb0",
+"pos": [
+0.353,
+-0.678,
+8.039
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb1",
+"pos": [
+0.235,
+-1.134,
+7.785
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb2",
+"pos": [
+0.796,
+-0.837,
+7.785
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb3",
+"pos": [
+-0.376,
+0.65,
+8.039
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb4",
+"pos": [
+-0.272,
+1.109,
+7.785
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb5",
+"pos": [
+-0.824,
+0.795,
+7.785
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb6",
+"pos": [
+0.757,
+-0.04,
+8.039
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb7",
+"pos": [
+1.09,
+-0.372,
+7.785
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb8",
+"pos": [
+1.117,
+0.263,
+7.785
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb9",
+"pos": [
+-0.758,
+-0.001,
+8.039
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb10",
+"pos": [
+-1.102,
+0.32,
+7.785
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb11",
+"pos": [
+-1.108,
+-0.315,
+7.785
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb12",
+"pos": [
+-0.358,
+-0.676,
+8.039
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb13",
+"pos": [
+-0.802,
+-0.832,
+7.785
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb14",
+"pos": [
+-0.242,
+-1.132,
+7.785
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb15",
+"pos": [
+0.379,
+0.648,
+8.039
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb16",
+"pos": [
+0.828,
+0.789,
+7.785
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "bulb17",
+"pos": [
+0.278,
+1.107,
+7.785
+],
+"w": 144.4,
+"r": 0.05
+},
+{
+"id": "candle0",
+"pos": [
+8.95,
+0.0,
+2.32
+],
+"w": 46,
+"r": 0.12
+},
+{
+"id": "candle1",
+"pos": [
+6.329,
+6.329,
+2.32
+],
+"w": 46,
+"r": 0.12
+},
+{
+"id": "candle3",
+"pos": [
+-6.329,
+6.329,
+2.32
+],
+"w": 46,
+"r": 0.12
+},
+{
+"id": "candle4",
+"pos": [
+-8.95,
+0.0,
+2.32
+],
+"w": 46,
+"r": 0.12
+},
+{
+"id": "candle5",
+"pos": [
+-6.329,
+-6.329,
+2.32
+],
+"w": 46,
+"r": 0.12
+},
+{
+"id": "candle6",
+"pos": [
+-0.0,
+-8.95,
+2.32
+],
+"w": 46,
+"r": 0.12
+},
+{
+"id": "candle7",
+"pos": [
+6.329,
+-6.329,
+2.32
+],
+"w": 46,
+"r": 0.12
+}
+]
+}

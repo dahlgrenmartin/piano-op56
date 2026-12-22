@@ -20,7 +20,7 @@ def slab(x0, x1, y0, y1, z0, z1):
 slab(-.611, .611, .002, .5, .713, .732)
 T = BVHTree.FromPolygons(V, F); print('bvh', len(F), flush=True)
 def fib(n): i = np.arange(n) + .5; ph = np.arccos(1 - 2 * i / n); th = math.pi * (1 + 5 ** .5) * i; return np.c_[np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)]
-t0 = time.time(); lo, hi = np.array([-.86, -.14, .0]), np.array([.86, 2.74, 1.08]); N = (64, 108, 44); dirs = fib(56); vd = [Vector(d) for d in dirs]; out = np.zeros((*N, 4), np.float32); bad = np.zeros(N, bool)
+t0 = time.time(); lo, hi = np.array([-.86, -.14, .0]), np.array([.86, 2.74, 1.08]); N = (64, 108, 44); dirs = fib(96); vd = [Vector(d) for d in dirs]; out = np.zeros((*N, 4), np.float32); bad = np.zeros(N, bool)
 xs, ys, zs = [lo[a] + (np.arange(N[a]) + .5) / N[a] * (hi[a] - lo[a]) for a in range(3)]; rc = T.ray_cast
 for i, x in enumerate(xs):
     for j, y in enumerate(ys):
@@ -30,7 +30,7 @@ for i, x in enumerate(xs):
                 l, nn, _, _ = rc(p, d, 4.0)
                 if l is None: s += 1; sx += d.x; sy += d.y; sz += d.z
                 elif nn.dot(d) > 0: b += 1
-            out[i, j, k] = (s, sx, sy, sz); bad[i, j, k] = b > 14
+            out[i, j, k] = (s, sx, sy, sz); bad[i, j, k] = b > 24
     if i % 16 == 0: print(i, time.time() - t0, flush=True)
 out /= len(vd)                                           # vis(n) ~ c0 + 2 * dot(c1, n)  (cos-lobe reconstruction)
 for it in range(6):                                      # push valid visibility into solid voxels

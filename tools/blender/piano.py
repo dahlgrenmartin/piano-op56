@@ -41,11 +41,12 @@ sel = out[(out[:, 1] > 205)]
 o = sweep_plan('ri', sel[::2], 628, 824.5, 24.4, 74); part(o, 'rimInner', 'maple', 'innerRim', 'Inner rim — hard rock maple')
 # laminations read as fine lines on the inner rim's top: done in the shader (uv.y = depth)
 
-kb = box('kb', (1400, 606, 46), (0, 257, 648), 3); part(kb, 'keybed', 'lacquerSatin', 'keybed', 'Keybed — quarter-sawn spruce, five-ply', grain='x')
-prof = [(-46, 640), (-46, 717), *arc(-35, 717, 11, 180, 90, 9)[1:], *arc(-9, 725, 3, 90, 0, 4), (-6, 640)]
-part(extrude('ks', prof, 1399, 1.0, 2), 'keySlip', 'lacquer', 'keyslip', 'Key slip', grain='x')
-prof = [(-46, 672), (-46, 726), *arc(-32, 726, 14, 180, 90, 7)[1:], (118, 740), (140, 748), (154, 762), (154, 672)]
-part(extrude('kbk', prof, 82, 2.0, 3), 'keyBlock', 'lacquer', 'keyblock', 'Key block', grain='y', inst=[I((-658.6, 0, 0)), I((658.6, 0, 0))])
+# fronts stand on separate planes: keybed -40, key slip -48, key blocks -54
+kb = box('kb', (1398.4, 600, 46), (0, 260, 648), 3); part(kb, 'keybed', 'lacquerSatin', 'keybed', 'Keybed — quarter-sawn spruce, five-ply', grain='x')
+prof = [(-48, 641), (-48, 717), *arc(-37, 717, 11, 180, 90, 9)[1:], *arc(-9, 725, 3, 90, 0, 4), (-6, 672.2), (-41, 672.2), (-41, 641)]
+part(extrude('ks', prof, 1232.6, 1.0, 3), 'keySlip', 'lacquer', 'keyslip', 'Key slip', grain='x')
+prof = [(-54, 634), (-54, 726), *arc(-40, 726, 14, 180, 90, 9)[1:], (118, 740), (140, 748), (154, 762), (154, 672.2), (-41.5, 672.2), (-41.5, 634)]
+part(extrude('kbk', prof, 82, 2.0, 4), 'keyBlock', 'lacquer', 'keyblock', 'Key block', grain='y', inst=[I((-658.6, 0, 0)), I((658.6, 0, 0))])
 # fallboard, open: a swept S-profile
 fb = np.vstack([bez((153, 741), (149.5, 762), (150, 792), (155, 824), 18), bez((155, 824), (160, 856), (165, 884), (170, 902), 14)[1:]])
 bk = np.vstack([bez((186, 900), (182, 878), (178, 852), (173, 818), 10), bez((173, 818), (168, 790), (167, 764), (169, 741), 10)[1:]])
@@ -143,7 +144,8 @@ part(lathe('lbr', rprof([(0, 0), (9, 0), (9, 14), (6, 20), (6, dv.length - 20), 
 
 # ===================================================================================================== BELLY
 # soundboard with real crown, grid-cut so it can curve
-sbp = np.array(L['outline']['26']); sbp = sbp[sbp[:, 1] > 420]; sbp = np.vstack([[sbp[0][0], 420], sbp[::2], [sbp[-1][0], 420]])
+sbp = np.array(L['outline']['26']); sbp = sbp[sbp[:, 1] > 625]; fl_ = [(sbp[0][0], 613), *[(x, 613) for x in np.linspace(sbp[0][0], 346, 24)[1:]], *[(x, y) for x, y in zip(np.linspace(346, 374, 6)[1:], np.linspace(613, 538, 6)[1:])], *[(x, 538) for x in np.linspace(374, sbp[-1][0], 10)[1:]]]; k_ = sbp[::2]
+sbp = np.vstack([k_, fl_[::-1]]) if abs(k_[-1][0] - fl_[-1][0]) < abs(k_[0][0] - fl_[-1][0]) else np.vstack([k_, fl_])
 o = extrude('sb', [tuple(p) for p in sbp], 8.6, .6, 1, 'xy', L['SB_TOP'] - 4.3); bm = bmesh.new(); bm.from_mesh(o.data)
 for k in range(-760, 780, 70): bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(k, 0, 0), plane_no=(1, 0, 0))
 for k in range(440, 2680, 70): bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, k, 0), plane_no=(0, 1, 0))
@@ -158,7 +160,7 @@ ga = math.radians(52); gd = np.array([math.cos(ga + math.pi / 2), math.sin(ga + 
 rb = []
 from mathutils.geometry import intersect_line_line_2d
 c0 = np.array([-150.0, 1500.0])
-ring = [Vector(p) for p in np.array(L['outline']['74'])[::3] if p[1] > 440] ; ring = ring + [Vector((ring[-1].x, 440)), Vector((ring[0].x, 440))]
+ring = [Vector(p) for p in np.array(L['outline']['74'])[::3] if p[1] > 762]; ring = ring + [Vector((ring[-1].x, 762)), Vector((ring[0].x, 762))]
 for i, s in enumerate(np.linspace(-1010, 1010, 17)):
     a, b = c0 + gd * s - perp * 3000, c0 + gd * s + perp * 3000; hits = []
     for p, q in zip(ring, ring[1:] + ring[:1]):
@@ -187,16 +189,17 @@ bridge('bridgeBass', L['bridgeB'], L['SB_TOP'], ZS + 35.2, 34, 'Bass bridge')
 CX = np.array([-250.0, 1180.0]); bms = []
 s0 = np.array([-120, 500.0])
 for tgt, w in (((-770, 1500), 78), ((-560, 2600), 82), ((-60, 2500), 82), ((250, 1620), 82), ((560, 1000), 82)):
-    d = np.array(tgt) - s0; d /= np.linalg.norm(d); n = np.array([-d[1], d[0]]); ln = 1e9
+    d = np.array(tgt) - s0; d /= np.linalg.norm(d); n = np.array([-d[1], d[0]]); ln = 1e9; u0 = (752 - s0[1]) / d[1]
     for off in (-w / 2, w / 2):
         a_ = s0 + n * off
         for p, q in zip(ring, ring[1:] + ring[:1]):
-            h = intersect_line_line_2d(Vector(a_ + d * 60), Vector(a_ + d * 4000), p, q)
+            h = intersect_line_line_2d(Vector(a_ + d * (u0 + 90)), Vector(a_ + d * 4000), p, q)
             if h: ln = min(ln, np.dot(np.array(h) - a_, d))
-    bms.append(loft('bm', [np.array([(*(s0 + d * u + n * a), z) for a, z in rrect(-w / 2, 682, w / 2, 782, 9, 3)]) for u in (40, ln + 6)]))
+    bms.append(loft('bm', [np.array([(*(s0 + d * u + n * a), z) for a, z in rrect(-w / 2, 682, w / 2, 782, 9, 3)]) for u in (u0, ln + 6)]))
 bms.append(box('tb', (300, 250, 62), (-352, 2330, 653), 8))
 part(join('beams', bms), 'beams', 'spruce', 'beams', 'Frame beams — radial spruce', grain='y')
-part(box('cb', (1406, 70, 112), (0, 585 - 110, 730), 6), 'crossBlock', 'mapleLam', 'beams', 'Cross-block', grain='x')
+BR = [(-703, 612), (346, 612), (374, 537), (703, 537)]                 # front edge of the soundboard: clear of the dampers, and of the hammers in the top treble
+part(join('cb', [box('a', (1406, 56, 146), (0, 732, 749), 5, 3), extrude('b', [*BR, (703, 712), (-703, 712)], 26, 3, 2, 'xy', 808)]), 'crossBlock', 'mapleLam', 'beams', 'Belly rail', grain='x')
 part(box('pb', (1498, 238, 26), (0, 325, 834), 2), 'pinblock', 'mapleLam', 'pinblock', 'Pin-block — 23 cross-laminated maple plies', grain='x')
 
 # plate ------------------------------------------------------------------------------------------------
@@ -220,14 +223,19 @@ part(ag, 'agraffe', 'brass', 'agraffe', 'Agraffe', inst=ia, sharp=32)
 
 # pins -------------------------------------------------------------------------------------------------
 def tpin():
-    sq = [np.array([(x * w, y * w, z) for x, y in [(math.cos(a) * k, math.sin(a) * k) for a, k in [(math.pi / 4 * i, 1.0 if i % 2 == 0 else .86) for i in range(8)]]]) for w, z in ((3.45, 17), (2.95, 19.5), (2.55, 30.5), (2.2, 31.6))]
-    b = lathe('b', [(0, -34), (3.1, -33), (3.45, -31), (3.45, 17)], 16); return join('tp', [b, loft('s', sq)])
-part(tpin(), 'tuningPin', 'steelBlue', 'tuningPin', 'Tuning pin — blued, cut thread, 7.0 mm', grain='z', inst=[I((s['pin'][0], s['pin'][1], WEB), qx(-4) @ qz(R() * 360), n=s['n'], j=s['j']) for s in S_], sharp=30)
-part(lathe('bu', rprof([(3.5, -4), (6.2, -4), (6.2, 1.2), (5.4, 1.9), (3.6, 1.9)], .5), 20), 'pinBushing', 'maple', 'tuningPin', 'Pin bushing', inst=[I((s['pin'][0], s['pin'][1], WEB), n=s['n']) for s in S_])
+    def sq(w, c, z):    # rounded square: c = 1 circle ... 0.2 crisp corners
+        q = []
+        for i in range(28):
+            a = 2 * math.pi * i / 28; n = 2 + (1 - c) * 9; k = (abs(math.cos(a)) ** n + abs(math.sin(a)) ** n) ** (-1 / n); q.append((w * k * math.cos(a), w * k * math.sin(a), z))
+        return np.array(q)
+    b = lathe('b', [(0, -34), (2.7, -33.6), (3.3, -32.2), (3.5, -30.5), (3.5, 4.2), (3.38, 4.7), (3.38, 14.6), (3.5, 15.0), (3.5, 16.6)], 28)
+    h = loft('s', [sq(3.5, 1, 16.6), sq(3.42, .9, 17.2), sq(3.02, .5, 18.6), sq(2.78, .34, 20.4), sq(2.52, .3, 29.6), sq(2.44, .32, 30.4), sq(2.24, .42, 31.0), sq(1.9, .6, 31.3), sq(1.1, .9, 31.42), sq(.05, 1, 31.45)]); return join('tp', [b, h])
+part(weld(tpin(), 2e-3), 'tuningPin', 'steelBlue', 'tuningPin', 'Tuning pin — blued, cut thread, 7.0 mm', grain='z', inst=[I((s['pin'][0], s['pin'][1], WEB), qx(-4) @ qz(R() * 360), n=s['n'], j=s['j']) for s in S_], sharp=30)
+part(lathe('bu', rprof([(3.5, -4), (6.2, -4), (6.2, 1.2), (5.4, 1.9), (3.6, 1.9)], .5), 28), 'pinBushing', 'maple', 'tuningPin', 'Pin bushing', inst=[I((s['pin'][0], s['pin'][1], WEB), n=s['n']) for s in S_])
 part(lathe('hp', rprof([(0, -16), (2.2, -16), (2.2, 10.5), (1.6, 11.6), (0, 11.8)], .4), 12), 'hitchPin', 'steel', 'hitchPin', 'Hitch pin', grain='z', inst=[I((*s['hitch'][:2], WEB), Quaternion((Vector((s['hitch'][1] - s['b2'][1], -(s['hitch'][0] - s['b2'][0]), 0))).normalized(), math.radians(-14)), n=s['n'], j=s['j']) for s in S_])
 part(lathe('bp', rprof([(0, -14), (.95, -14), (.95, 5.2), (0, 5.8)], .3), 8), 'bridgePin', 'copperDark', 'bridgePin', 'Bridge pin', grain='z', inst=[I((s[k][0] + sd * (s['r'] + .75), s[k][1], s[k][2] - s['r'] - 1.0), Quaternion((0, 1, 0), math.radians(-sd * 16)), n=s['n']) for s in S_ for k, sd in (('b1', 1), ('b2', -1))])
 pb = screw('pb', 13, 7.5, 4.6, 46, 'cheese', 2.2); part(pb, 'plateBolt', 'steel', 'plateBolt', 'Plate bolt', grain='z', inst=[I((x, y, z - .4 if k != 'perimeter' else WEB + 5.6), qz(R() * 180)) for x, y, z, k in PJ['bolts']], sharp=32)
-part(lathe('rs', rprof([(4.8, 0), (15.6, 0), (15.6, 1.1), (14.6, 1.7), (4.8, 1.7)], .4), 28), 'boltWasher', 'brass', 'plateBolt', 'Washer', inst=[I((x, y, (z if k != 'perimeter' else WEB + 6) - 1.9)) for x, y, z, k in PJ['bolts']])
+part(lathe('rs', rprof([(4.8, 0), (15.6, 0), (15.6, 1.1), (14.6, 1.7), (4.8, 1.7)], .4), 28), 'boltWasher', 'brass', 'plateBolt', 'Washer', inst=[I((x, y, (z if k != 'perimeter' else WEB + 6) - 1.75)) for x, y, z, k in PJ['bolts']])
 def strip(P, w, h, z): 
     P = np.array(P, float); T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; N = np.c_[-T[:, 1], T[:, 0]]; return loft('st', [np.array([(*(p + n * a), z + b) for a, b in rrect(-w / 2, 0, w / 2, h, min(h * .45, 1.6), 3)]) for p, n in zip(P, N)])
 fl = []
@@ -260,11 +268,12 @@ def blackkey():
     V = [(-5.6, 49.5, 61.4), (5.6, 49.5, 61.4), (5.6, 149, 61.4), (-5.6, 149, 61.4), (-4.55, 54.6, 76.2), (4.55, 54.6, 76.2), (4.7, 149, 75.6), (-4.7, 149, 75.6)]
     o = new_mesh('bk', V, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]); o = bevel(o, 1.35, 4, 30); return move(o, (0, -PK[1], KB - PK[2]))
 part(blackkey(), 'blackTop', 'ebony', 'keys', 'Sharp — African blackwood', sharp=45, inst=[I((WX[n - 1], PK[1], PK[2]), n=n) for n in range(1, 89) if BLK[n - 1]])
+KW = {}
 for n in range(1, 89):
     if BLK[n - 1]: l0, r0, y0 = WX[n - 1] - 5.3, WX[n - 1] + 5.3, 50.5; L_, R_ = [(l0, y0), (l0, 160)], [(r0, y0), (r0, 160)]
     else:
         l0, r0 = pocket(n); w = WX[n - 1]; L_ = [(w - 11.0, 4), (w - 11.0, 48.6), (l0 + .2, 50.4), (l0 + .2, 160)]; R_ = [(w + 11.0, 4), (w + 11.0, 48.6), (r0 - .2, 50.4), (r0 - .2, 160)]
-    wl, wr = L_[-1][0] - kx(n, 160), R_[-1][0] - kx(n, 160)
+    wl, wr = L_[-1][0] - kx(n, 160), R_[-1][0] - kx(n, 160); KW[n] = (wl, wr)
     for y in (200, 240, 280, 320, 350, 555):
         t = ss(160, 340, y); L_.append((kx(n, y) + wl * (1 - t) - 6.1 * t, y)); R_.append((kx(n, y) + wr * (1 - t) + 6.1 * t, y))
     o = extrude('ks', R_ + L_[::-1], 22, .5, 1, 'xy', H(50.6)); move(o, (0, -PK[1], -PK[2])); part(o, f'keyStick{n:02d}', 'spruceKey', 'keys', 'Key stick — Bavarian spruce' if n == 1 else '', inst=[I(PK, n=n)], sharp=40)
@@ -277,10 +286,10 @@ part(bc(box('bcw', (10.4, 7, 24), (0, 517.4, 89), 1.4, 3)), 'backcheckWood', 'ma
 part(bc(extrude('bcf', [(510.4, 78), (510.0, 96), (511.4, 101.6), (515, 103.4), (521.6, 102.6), (521.8, 101.2), (515.4, 101.2), (513.9, 99), (513.9, 78)], 9.8, .5, 2, 'yz')), 'backcheckLeather', 'leather', 'backcheck', 'Backcheck leather', inst=keyI())
 part(rel(tube('bcw', [(0, 528, 50), (0, 526, 66), (0, 521.5, 80)], 1.1, 8)), 'backcheckWire', 'steel', 'backcheck', 'Backcheck wire', inst=keyI())
 part(rel(box('kef', (12, 22, 3), (0, 543, 63), .9)), 'keyEndFelt', 'feltGreen', 'keys', 'Key-end felt', inst=keyI())
-ld = []
+ld = []     # leads fill their hole: centred in the stick at that point and 0.4 mm proud of both cheeks
 for n in range(1, 89):
     c = 4 if n < 22 else 3 if n < 46 else 2 if n < 68 else 1
-    for i in range(c): y = 214 - i * 19; ld.append(I((kx(n, y), PK[1], PK[2]), None, (.86, 1, 1), n, l=[0, (y - 280) * MM, (H(50.6) - PK[2]) * MM]))
+    for i in range(c): y = 214 - i * 19; t = ss(160, 340, y); a, b = KW[n]; ld.append(I((kx(n, y) + (a + b) / 2 * (1 - t), PK[1], PK[2]), None, (((b - a) * (1 - t) + 12.2 * t + .9) / 14.1, 1, 1), n, l=[0, (y - 280) * MM, (H(50.6) - PK[2]) * MM]))
 part(lathe('lead', rprof([(0, -7.05), (6.2, -7.05), (6.2, 7.05), (0, 7.05)], .3), 20, 'x'), 'keyLead', 'lead', 'keys', 'Key lead', inst=ld)
 
 # key frame
@@ -292,9 +301,9 @@ part(box('kfs', (44, 545, 13), (0, 278, KB + 7), 1.5), 'kfStretcher', 'maple', '
 part(box('brf', (1286, 62, 8), (0, 510, H(34)), 2.4, 3), 'backRailFelt', 'feltGreen', 'keyframe', 'Back-rail cloth', grain='x')
 part(lathe('bpn', rprof([(0, 20), (1.95, 20), (1.95, 74), (1.4, 77), (0, 77.6)], .5), 12, center=(0, 0, KB)), 'balancePin', 'steel', 'keyPins', 'Balance pin', inst=[I((kx(n, 280), 280, 0), n=n) for n in range(1, 89)])
 part(lathe('fpn', rprof([(0, 10), (2.1, 10), (2.1, 47), (1.5, 50), (0, 50.6)], .5), 12, center=(0, 0, KB)), 'frontPin', 'steel', 'keyPins', 'Front-rail pin', inst=[I((WX[n - 1], 76 if BLK[n - 1] else 27, 0), None, (1.25, .8, 1), n) for n in range(1, 89)])
-part(lathe('pun', rprof([(2.6, 17), (11, 17), (11, 22.6), (2.6, 22.6)], .9), 22, center=(0, 0, KB)), 'punchingFront', 'feltGreen', 'keyPins', 'Front punching', inst=[I((WX[n - 1], 76 if BLK[n - 1] else 27, 0), n=n) for n in range(1, 89)])
-part(lathe('pup', rprof([(2.3, 16.4), (10.6, 16.4), (10.6, 17), (2.3, 17)], .1), 20, center=(0, 0, KB)), 'punchingPaper', 'paper', 'keyPins', 'Paper washer', inst=[I((WX[n - 1], 76 if BLK[n - 1] else 27, 0), n=n) for n in range(1, 89)])
-part(lathe('pub', rprof([(2.2, 38), (8, 38), (8, 39.4), (2.2, 39.4)], .4), 18, center=(0, 0, KB)), 'punchingBalance', 'feltRed', 'keyPins', 'Balance punching', inst=[I((kx(n, 280), 280, 0), n=n) for n in range(1, 89)])
+part(lathe('pun', rprof([(2.6, 17.5), (11, 17.5), (11, 22.6), (2.6, 22.6)], .9), 22, center=(0, 0, KB)), 'punchingFront', 'feltGreen', 'keyPins', 'Front punching', inst=[I((WX[n - 1], 76 if BLK[n - 1] else 27, 0), n=n) for n in range(1, 89)])
+part(lathe('pup', rprof([(2.3, 17.05), (11.4, 17.05), (11.4, 17.5), (2.3, 17.5)], .1), 20, center=(0, 0, KB)), 'punchingPaper', 'paper', 'keyPins', 'Paper washer', inst=[I((WX[n - 1], 76 if BLK[n - 1] else 27, 0), n=n) for n in range(1, 89)])
+part(lathe('pub', rprof([(2.2, 38), (6.3, 38), (6.3, 39.4), (2.2, 39.4)], .4), 22, center=(0, 0, KB)), 'punchingBalance', 'feltRed', 'keyPins', 'Balance punching', inst=[I((kx(n, 280), 280, 0), n=n) for n in range(1, 89)])
 
 # ===================================================================================================== ACTION
 W, J, C, RP = (472, 98), (388, 96), (380, 147), (430, 115.5)
@@ -314,7 +323,7 @@ sp = [(1.4, 430 - 3, 113)]; sp += [(1.6 + .5 * t / 6, 430 + 3.4 * math.cos(t), 1
 part(at(RP, tube('sp', sp, .42, 6)), 'repSpring', 'bronze', 'wippen', 'Repetition spring — phosphor bronze', inst=wI(RP))
 scr = screw('sc', 3.6, 2.4, 1.6, 13, 'cheese', .8)
 part(scr, 'regScrew', 'steel', 'screws', 'Regulating screw', grain='z', sharp=32, inst=[I((AX[n - 1], 350, H(152.4)), qz(R() * 180), n=n) for n in range(1, 89)] + [I((AX[n - 1], 463.4, H(89.5)), qz(R() * 180) if 0 else qz(R() * 180), (.8,) * 3, n) for n in range(1, 89)])
-part(at(RP, lathe('rb', rprof([(0, 100.4), (2.9, 100.4), (2.9, 105.0), (.95, 105.0), (.95, 113.5), (1.7, 113.5), (1.7, 115.5), (0, 115.5)], .3), 12, center=(0, 464.5, 0))), 'repButton', 'maple', 'repLever', 'Lever regulating button', inst=wI(RP))
+part(at(RP, lathe('rb', rprof([(0, 100.4), (2.9, 100.4), (2.9, 105.35), (.95, 105.35), (.95, 113.5), (1.7, 113.5), (1.7, 115.5), (0, 115.5)], .3), 12, center=(0, 464.5, 0))), 'repButton', 'maple', 'repLever', 'Lever regulating button', inst=wI(RP))
 # hammer: one pivot, five materials
 at_c = lambda o: o
 sh = tube('sh', [(0, y, 0) for y in (20, 30, 60, 100, 126)], [3.5, 3.05, 3, 2.95, 2.9], 14)
@@ -327,12 +336,13 @@ half = [(0, 0), (2.6, -.5), (5.6, -2.2), (8.7, -5.2), (11.3, -9.4), (12.9, -14.4
 hp_ = crom([(x, y) for x, y in half], 5); fo = [(x, y) for x, y in hp_] + [(-x, y) for x, y in hp_[::-1][:-1]]
 inner = [(x * .52, -13.4 + (y + 0) * .67) for x, y in hp_]; inn = inner + [(-x, y) for x, y in inner[::-1][:-1]]
 hi = lambda extra=0: [I((AX[n - 1], C[0], H(C[1])), n=n, l=[0, .130, hamL(n)[1] * MM], ls=[round(float(1.0 - .13 * (n / 88) + extra), 4), round(hamL(n)[0], 4), round(hamL(n)[0], 4)]) for n in range(1, 89)]
-part(extrude('hf', fo, 10.4, 1.3, 4), 'hammerFelt', 'felt', 'hammer', 'Hammer felt — merino wool, 9.1 kg/m', inst=hi(), sharp=50)
-part(extrude('hu', inn, 10.7, .5, 2), 'hammerUnderfelt', 'feltBlue', 'hammer', 'Underfelt', inst=hi(.012), sharp=50)
-def mould(b): return extrude('hm', [tuple(p) for p in crom([(130, b - 20), (133.6, b - 32), (135.0, 9), (136.2, 0), (136.0, -10), (134.2, -20), (130.8, -29), (128, -31), (125.4, -28), (124.2, -14), (123.8, 0), (124.8, 9), (126.4, b - 32)], 5, True)], 10.6, .5, 2)
-part(mould(50), 'hammerWood', 'walnut', 'hammer', 'Hammer moulding — walnut', grain='z', inst=[d for d in wI(C) if d['n'] > 20], sharp=40); part(mould(58), 'hammerWoodB', 'walnut', 'hammer', '', grain='z', inst=[d for d in wI(C) if d['n'] <= 20], sharp=40)
+part(extrude('hf', fo, 11.1, 1.3, 4), 'hammerFelt', 'felt', 'hammer', 'Hammer felt — merino wool, 9.1 kg/m', inst=hi(), sharp=50)
+part(extrude('hu', inn, 10.75, .5, 2), 'hammerUnderfelt', 'feltBlue', 'hammer', 'Underfelt', inst=hi(), sharp=50)
+wS = [I((AX[n - 1], C[0], H(C[1])), None, (1.0 - .13 * (n / 88), 1, 1), n) for n in range(1, 89)]      # mouldings narrow towards the treble with their felts
+def mould(b): return extrude('hm', [tuple(p) for p in crom([(130, b - 20), (133.6, b - 32), (135.0, 9), (136.2, 0), (136.0, -10), (134.2, -20), (130.8, -29), (128, -31), (125.4, -28), (124.2, -14), (123.8, 0), (124.8, 9), (126.4, b - 32)], 5, True)], 10.4, .5, 2)
+part(mould(50), 'hammerWood', 'walnut', 'hammer', 'Hammer moulding — walnut', grain='z', inst=[d for d in wS if d['n'] > 20], sharp=40); part(mould(58), 'hammerWoodB', 'walnut', 'hammer', '', grain='z', inst=[d for d in wS if d['n'] <= 20], sharp=40)
 part(lathe('stp', rprof([(0, -6.4), (.8, -6.4), (.8, 6.4), (0, 6.4)], .3), 8, 'x', (0, 130, 14)), 'hammerStaple', 'steel', 'hammer', 'Felt staple', inst=wI(C))
-part(at(C, extrude('hf', [(341, 143.6), (370, 143.6), (375, 142.4), *arc(380, 147, 4.9, -100, 100, 8), (371, 152.2), (342, 152.6), (341, 151.6)], 4.5, .4, 2)), 'hammerFlangeTongue', 'maple', 'rails', '', inst=wI(C), sharp=32)
+part(at(C, extrude('hf', [(341.4, 144.0), (370, 144.0), (375, 142.4), *arc(380, 147, 4.9, -100, 100, 8), (371, 151.6), (342, 152.0), (341.4, 151.2)], 4.5, .4, 2)), 'hammerFlangeTongue', 'maple', 'rails', '', inst=wI(C), sharp=32)
 part(at(C, extrude('hf', [(340.6, 143.5), (369, 143.5), (369, 152.0), (341.6, 152.5), (340.6, 151.5)], 11.0, .6, 2)), 'hammerFlange', 'maple', 'rails', 'Hammer flange', inst=wI(C), sharp=32)
 part(lathe('cp', rprof([(0, -5.3), (.66, -5.3), (.66, 5.3), (0, 5.3)], .15), 8, 'x'), 'centerPin', 'steelBright', 'screws', 'Centre pin — 1.3 mm nickel silver', inst=wI(C) + wI(W) + wI(J) + wI(RP))
 part(lathe('cb', rprof([(.7, -5.35), (1.9, -5.35), (1.9, 5.35), (.7, 5.35)], .1), 12, 'x'), 'centerBushing', 'feltRed', 'screws', 'Bushing cloth', inst=wI(C) + wI(W) + wI(J) + wI(RP))
@@ -342,7 +352,7 @@ rail('hammerRail', [(338, H(131)), (373, H(131)), (373, H(140)), (369, H(143.4))
 rail('letOffRail', rrect(350, H(123.4), 366, H(130.6), 1.2, 2), 'walnutLam', 'rails', 'Let-off rail', 1262, .6)
 rail('wippenRail', rrect(457, H(70), 487, H(88), 2, 3), 'walnutLam', 'rails', 'Wippen rail', 1262)
 part(at(W, box('hc', (8.6, 11, 4), (0, 446, 105.2), 1.4, 3)), 'wippenCushion', 'feltGreen', 'wippen', 'Rest cushion', inst=wI(W))
-brk = crom([(296, 14.6), (524, 14.6), (527, 18), (523, 22), (500, 24), (492, 34), (489, 56), (488.4, 69.6)], 5).tolist() + [(455.6, 69.6)] + crom([(454, 62), (447, 53), (434, 50), (418, 53), (404, 64), (393, 86), (384, 112), (378, 126), (374.4, 130.6)], 5).tolist() + [(337, 130.6)] + crom([(335.4, 122), (341, 102), (349, 74), (349, 46), (340, 29), (318, 22.6), (297, 21.4), (293.5, 18)], 5).tolist()
+brk = crom([(296, 14.6), (524, 14.6), (527, 18), (523, 22), (500, 24), (492, 34), (489, 56), (488.4, 69.6)], 5).tolist() + [(455.6, 69.6)] + crom([(454, 62), (447, 53), (434, 50), (418, 53), (404, 64), (393, 86), (384, 112), (378, 126), (374.4, 130.2)], 5).tolist() + [(337, 130.2)] + crom([(335.4, 122), (341, 102), (349, 74), (349, 46), (340, 29), (318, 22.6), (297, 21.4), (293.5, 18)], 5).tolist()
 hl = crom([(367, 26), (420, 25.5), (464, 27), (474, 38), (472, 52), (463, 52), (450, 41), (430, 37), (408, 42), (392, 58), (380, 84), (370, 104), (362, 108), (358, 98), (364, 74), (366, 48)], 5, True)
 part(extrude('brk', [[(p[0], p[1] + KB) for p in brk], [(p[0], p[1] + KB) for p in hl[::-1]]], 6.4, 1.5, 3), 'bracket', 'castAlu', 'rails', 'Action bracket — cast alloy', inst=[I((x, 0, 0)) for x in (-621, *L['breaks'], 621)], sharp=32)
 bs = screw('bs', 6.6, 3.6, 2.7, 26, 'oval', 1.5)
@@ -356,10 +366,10 @@ for n in DN:
 dl = lambda n: float(np.interp(n, [1, 20, 21, 40, 60, 69], [104, 92, 88, 72, 58, 50]))
 part(extrude('dh', [(-50, 0), (50, 0), (50, 7), (47, 12.4), (40, 14), (-40, 14), (-47, 12.4), (-50, 7)], 9.6, 1.0, 3), 'damperHead', 'lacquerSatin', 'damper', 'Damper head', inst=[I((dpos[n][0][0], D0, dpos[n][0][2] + byn[n][0]['r'] + 9), qz(-math.degrees(ANG[n - 1])), (1, dl(n) / 100, 1), n) for n in DN], sharp=32)
 part(join('df', [extrude('d', [(a, 0.2), (b, .2), (b, -5.4), (b - 3, -9.6), (a + 3, -9.6), (a, -5.4)], 9.2, 1.0, 3) for a, b in ((-48, -4), (4, 48))]), 'damperFelt', 'felt', 'damper', 'Damper felt', inst=[I((dpos[n][0][0], D0, dpos[n][0][2] + byn[n][0]['r'] + 9), qz(-math.degrees(ANG[n - 1])), (1, dl(n) / 100, 1), n) for n in DN], sharp=50)
-part(join('dfr', [extrude('d', [(a, 1.4), (b, 1.4), (b, -.6), (a, -.6)], 9.45, .3, 1) for a, b in ((-48.4, -3.6), (3.6, 48.4))]), 'damperBacking', 'feltRed', 'damper', '', inst=[I((dpos[n][0][0], D0, dpos[n][0][2] + byn[n][0]['r'] + 9), qz(-math.degrees(ANG[n - 1])), (1, dl(n) / 100, 1), n) for n in DN])
+part(join('dfr', [extrude('d', [(a, 1.4), (b, 1.4), (b, -.6), (a, -.6)], 10.0, .3, 1) for a, b in ((-48.4, -3.6), (3.6, 48.4))]), 'damperBacking', 'feltRed', 'damper', '', inst=[I((dpos[n][0][0], D0, dpos[n][0][2] + byn[n][0]['r'] + 9), qz(-math.degrees(ANG[n - 1])), (1, dl(n) / 100, 1), n) for n in DN])
 part(lathe('dw', rprof([(0, 0), (1.05, 0), (1.05, 1), (0, 1)], .001), 8), 'damperWire', 'steelBright', 'damper', 'Damper wire', inst=[I((dpos[n][0][0] + dpos[n][1] * (1 if n > 0 else 1), D0, H(66)), None, (1, 1, dpos[n][0][2] + 12 - H(66)), n) for n in DN])
-part(extrude('dv', [(546, 63.4), (550, 62.8), (600, 60.5), (652, 54), *arc(660, 57, 6, -110, 100, 8), (640, 66), (606, 72), (604, 78), (592, 79), (584, 78), (582, 71), (552, 69.4), (546, 68)], 7.4, .6, 2), 'damperLever', 'maple', 'damperAction', 'Damper under-lever', inst=[I((dpos[n][0][0] + dpos[n][1], 0, KB), n=n) for n in DN], sharp=32)
-part(extrude('dvf', [(656, 38), (672, 38), (672, 58), (668, 62), *arc(660, 57, 5, 60, 190, 6)], 9.0, .5, 2), 'damperFlange', 'maple', 'damperAction', '', inst=[I((dpos[n][0][0] + dpos[n][1], 0, KB), n=n) for n in DN], sharp=32)
+part(extrude('dv', [(546, 63.4), (550, 62.8), (600, 60.5), (652, 54), *arc(660, 57, 6, -110, 100, 8), (640, 66), (606, 72), (604, 78), (592, 79), (584, 78), (582, 71), (552, 69.4), (546, 68)], 6.6, .6, 2), 'damperLever', 'maple', 'damperAction', 'Damper under-lever', inst=[I((dpos[n][0][0] + dpos[n][1], 0, KB), n=n) for n in DN], sharp=32)
+part(extrude('dvf', [(656, 38), (672, 38), (672, 58), (668, 62), *arc(660, 57, 5, 60, 190, 6)], 7.0, .5, 2), 'damperFlange', 'maple', 'damperAction', '', inst=[I((dpos[n][0][0] + dpos[n][1], 0, KB), n=n) for n in DN], sharp=32)
 rail('damperRail', rrect(652, H(12), 690, H(38), 2, 3), 'walnutLam', 'damperAction', 'Damper tray', 1250, 1, 0)
 gr = extrude('gr', [rrect(-630, 580, 330, 600, 2, 3), *[circ(dpos[n][0][0] + dpos[n][1], D0, 2.2, 10)[::-1] for n in DN if dpos[n][0][0] < 320]], 13, .5, 1, 'xy', H(168) - 3)
 part(gr, 'damperGuide', 'walnutLam', 'damperAction', 'Damper guide rail', grain='x')
